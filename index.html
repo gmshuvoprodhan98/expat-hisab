@@ -2680,22 +2680,21 @@ function aiMeta(){try{return JSON.parse(localStorage.getItem(aiMetaKey())||"null
 function aiVisibleRows(){
  var meta=aiMeta(),cutoffIds={};
  (meta.cutoffIds||[]).forEach(function(id){cutoffIds[String(id)]=true;});
+ var cutoffMs=meta.cutoffMs||0;
  var rows=(state.support||[]).slice().sort(function(a,b){return String(a.created_at||"").localeCompare(String(b.created_at||""));});
  var out=[],inAi=false;
  rows.forEach(function(m){
+  if(cutoffMs&&chatTs(m)&&chatTs(m)<=cutoffMs){if(m.sender==="user")inAi=String(m.message||"").indexOf(AI_MARK)===0;return;}
   if(m.sender==="user"){inAi=String(m.message||"").indexOf(AI_MARK)===0;
+   if(inAi&&String(m.message).slice(AI_MARK.length).indexOf(AI_END)===0){out=[];inAi=false;return;}
    if(inAi&&!(m.id&&cutoffIds[String(m.id)]))
     out.push({id:m.id,sender:"user",created_at:m.created_at,message:String(m.message).slice(AI_MARK.length).split("\n[")[0]});}
+  else if(inAi&&m.message===CHAT_END){out=[];inAi=false;}
   else if(inAi&&m.message!==CHAT_END&&!(m.id&&cutoffIds[String(m.id)]))out.push(m);
  });
  return out;
 }
-function newAiChat(){
- var ids=(state.support||[]).map(function(m){return String(m.id||"");}).filter(Boolean);
- try{localStorage.setItem(aiMetaKey(),JSON.stringify({cutoffIds:ids}));}catch(e){}
- state.aiLocal=[];refreshAiBox();
- showMsg(L("AI Suggestions নতুন করে শুরু হয়েছে 🩵","AI Suggestions started fresh 🩵"),"ok");
-}
+function newAiChat(){clearChatThread("ai");}
 function copyAiSuggestions(){
  var lines=aiInsights().concat(aiVisibleRows().map(function(m){
   return (m.sender==="user"?L("তুমি: ","You: "):"AI: ")+m.message;}));
@@ -2718,7 +2717,7 @@ function aiChatHtml(){
 function refreshAiBox(){var b=document.getElementById("aiChatBox");if(!b)return;b.innerHTML=aiChatHtml();b.scrollTop=b.scrollHeight;}
 var aiSending=false;
 function sendAi(preset){
- if(aiSending)return;
+ if(aiSending||state._ending==="ai")return;
  var el=document.getElementById("aiInput");
  var text=String(preset||(el?el.value:"")).trim().slice(0,1000);if(!text)return;
  if(el)el.value="";clearFormDraft(["aiInput"]);
@@ -2730,14 +2729,14 @@ function sendAi(preset){
  var ctx="\n[Data summary for Shuvo: month income "+fmt(a.tt.mi)+", expense "+fmt(a.tt.me)+", balance "+fmt(a.tt.balance)+(a.top?", top category "+catName(a.top)+" "+fmt(a.topAmt):"")+", instalments due "+a.due.length+" ("+fmt(a.dueAmt)+"), receivable "+fmt(a.recv)+", payable "+fmt(a.pay)+"]";
  api("/rest/v1/support_messages",{method:"POST",body:{sender:"user",message:AI_MARK+text+ctx},headers:{"Prefer":"return=representation"}})
  .then(function(r){if(r&&r[0])mergeSupport([r[0]]);refreshAiBox();})
- .catch(function(e){state.aiLocal.push(L("বার্তাটা Shuvo-র কাছে পাঠানো যায়নি — নেট দেখে আবার চেষ্টা করো।","Could not send to Shuvo — check connection and retry."));refreshAiBox();})
+ .catch(function(e){state.msg="";refreshAiBox();})
  .then(function(){aiSending=false;});
 }
 function aiBodyHtml(){
  var chips=[L("কীভাবে সঞ্চয় বাড়াবো?","How can I save more?"),L("খরচ কোথায় কমাবো?","Where should I cut spending?"),L("কিস্তি নিয়ে সাজেশন দাও","Advice on my instalments"),L("বাজেট কেমন হওয়া উচিত?","What budget should I set?")];
  return '<div class="chatBox" id="aiChatBox">'+aiChatHtml()+'</div>'+
  '<div class="aiChips">'+chips.map(function(c){return '<button type="button" class="aiChip" onclick="sendAi(\''+jsq(c)+'\')">'+esc(c)+'</button>';}).join("")+'</div>'+
- '<div class="chatActions"><button type="button" class="ghost" onclick="newAiChat()">'+esc(L("নতুন করে শুরু","Start fresh"))+'</button><button type="button" class="ghost" onclick="copyAiSuggestions()">'+esc(L("সাজেশন কপি করো","Copy suggestions"))+'</button></div>'+
+ '<div class="chatActions"><button type="button" class="ghost" onclick="copyAiSuggestions()">'+esc(L("সাজেশন কপি করো","Copy suggestions"))+'</button><button type="button" class="ghost" onclick="endAiChat()">'+esc(L("কথা শেষ করুন","End chat"))+'</button></div>'+
  '<div class="chatRow"><textarea id="aiInput" rows="2" placeholder="'+esc(L("সাজেশন চাও — যেমন: এই মাসে কত বাঁচাতে পারবো?","Ask for a suggestion…"))+'"></textarea><button onclick="sendAi()">'+esc(t("send"))+'</button></div>'+
  '<p class="muted center" style="margin-top:10px">'+L("সাজেশন তোমার নিজের হিসাব থেকেই তৈরি হয়।","Suggestions are made from your own records.")+'</p>';
 }
@@ -3089,6 +3088,8 @@ function mergeSupport(rows){
  return changed;
 }
 var CHAT_END="__END__";
+var CHAT_END_USER="[Expat Hisab Conversation Ended]";
+var AI_END="[Conversation Ended]";
 var CHAT_THANKS="ধন্যবাদ প্রিয়, আর কোনো সহযোগিতা লাগলে নির্দ্বিধায় যেকোনো সময় কন্টাক্ট করো।";
 function chatMetaKey(kind){
  if(kind==="guest")return "eh_chat_guest";
@@ -3125,38 +3126,26 @@ function visibleChat(kind){
   var m=rows[i];
   if(m.id&&cutoffIds[String(m.id)])continue;
   if(cutoffMs&&chatTs(m)&&chatTs(m)<=cutoffMs)continue;
+  if(m.message===CHAT_END_USER){out=[];seenUser=false;continue;}
+  if(m.sender==="support"&&m.message===CHAT_END){out=[];seenUser=false;continue;} /* auto-delete ended conversation */
+  if(m.sender==="support"&&m.message===CHAT_THANKS&&!seenUser)continue;
   if(m.sender==="user")seenUser=true;
-  else if(!seenUser)continue; /* stale auto-reply/thanks/__END__ from previous conversation arriving late */
+  else if(!seenUser)continue;
   out.push(m);
-  if(m.sender==="support"&&m.message===CHAT_END)break;
  }
  return out;
 }
-function chatEnded(kind){
- if(chatMeta(kind).ended)return true;
- return visibleChat(kind).some(function(m){return m.sender==="support"&&m.message===CHAT_END;});
-}
+function chatEnded(kind){return false;} /* ended chats auto-delete and reopen fresh */
 function chatBubblesHtml(kind){
  var rows=visibleChat(kind),html='<div class="bubble support">'+esc(chatWelcomeText())+"</div>",prev=null;
  rows.forEach(function(m){
-  if(m.sender==="support"&&m.message===CHAT_END){
-   if(prev!==CHAT_THANKS)html+='<div class="bubble support">'+esc(CHAT_THANKS)+"</div>";
-   html+='<div class="chatEndDivider"><span>'+esc(L("কনভারসেশন শেষ","Conversation ended"))+"</span></div>";
-  }else if(m.message!==CHAT_END){
+  if(m.message!==CHAT_END&&m.message!==CHAT_END_USER)
    html+='<div class="bubble '+(m.sender==="user"?"user":"support")+'">'+esc(m.message)+chatTime(m)+"</div>";
-  }
   prev=m.message;
  });
- if(chatEnded(kind)&&!rows.some(function(m){return m.sender==="support"&&m.message===CHAT_END;})){
-  if(prev!==CHAT_THANKS)html+='<div class="bubble support">'+esc(CHAT_THANKS)+"</div>";
-  html+='<div class="chatEndDivider"><span>'+esc(L("কনভারসেশন শেষ","Conversation ended"))+"</span></div>";
- }
  return html;
 }
 function chatControlsHtml(kind){
- if(chatEnded(kind)){
-  return '<div class="chatActions"><button onclick="newChat(\''+kind+'\')">'+esc(L("নতুন করে কথা বলুন","Start a new conversation"))+"</button></div>";
- }
  var inputId=kind==="guest"?"guestChatInput":"chatInput";
  var sendFn=kind==="guest"?"sendGuestSupport()":"sendSupport()";
  var draft=kind==="guest"?esc(state.guestDraft||""):"";
@@ -3188,48 +3177,55 @@ function refreshChatControls(kind){
  if(neu&&draft)neu.value=draft;
  if(neu&&wasFocus){neu.focus();try{if(sel!=null)neu.setSelectionRange(sel,sel);}catch(e){}}
 }
-function postChatSupport(kind,message){
- if(kind==="guest"){
-  var gid=getGuestId();
-  return guestApi("/rest/v1/support_messages",{method:"POST",body:{guest_id:gid,user_id:null,sender:"support",message:message},headers:{"Prefer":"return=representation"}})
-   .then(function(r){if(r&&r[0])mergeGuestSupport([r[0]]);});
+function deleteChatRows(kind,ids){
+ ids=(ids||[]).map(String).filter(function(id){return id&&id.indexOf("local-")!==0;});
+ if(!ids.length)return;
+ for(var i=0;i<ids.length;i+=50){
+  var chunk=ids.slice(i,i+50),path="/rest/v1/support_messages?id=in.("+chunk.map(encodeURIComponent).join(",")+")";
+  var req=kind==="guest"?guestApi(path,{method:"DELETE",headers:{"Prefer":"return=minimal"}})
+                        :api(path,{method:"DELETE",headers:{"Prefer":"return=minimal"}});
+  if(req&&req.catch)req.catch(function(){}); /* silent: local cutoff already deleted from view */
  }
- return api("/rest/v1/support_messages",{method:"POST",body:{sender:"support",message:message},headers:{"Prefer":"return=representation"}})
-  .then(function(r){if(r&&r[0])mergeSupport([r[0]]);});
 }
-var chatGen={user:0,guest:0};
-function endChat(kind){
- if(chatEnded(kind))return;
- var meta=chatMeta(kind);meta.ended=true;meta.endStage=0;meta.endTryAt=Date.now();setChatMeta(kind,meta);
- if(kind==="guest")state.guestDraft="";
- clearFormDraft([kind==="guest"?"guestChatInput":"chatInput"]);
- var now=Date.now();
- var localRows=[{id:"local-thanks-"+now,sender:"support",message:CHAT_THANKS,created_at:new Date(now).toISOString()},
-                {id:"local-end-"+now,sender:"support",message:CHAT_END,created_at:new Date(now+1).toISOString()}];
- if(kind==="guest")mergeGuestSupport(localRows);else mergeSupport(localRows);
- var refresh=kind==="guest"?function(){refreshGuestChatBox();scrollGuestChat();}:function(){refreshChatBox();scrollChat();};
- refresh();
- var c=document.getElementById(kind==="guest"?"guestChatControls":"chatControls");
- if(c&&c.scrollIntoView)c.scrollIntoView({behavior:"smooth",block:"center"});
- retryEndChat(kind,true);
+function postEndMarker(kind){
+ var req;
+ if(kind==="guest")req=guestApi("/rest/v1/support_messages",{method:"POST",body:{guest_id:getGuestId(),user_id:null,sender:"user",message:CHAT_END_USER},headers:{"Prefer":"return=minimal"}});
+ else if(kind==="ai")req=api("/rest/v1/support_messages",{method:"POST",body:{sender:"user",message:AI_MARK+AI_END},headers:{"Prefer":"return=minimal"}});
+ else req=api("/rest/v1/support_messages",{method:"POST",body:{sender:"user",message:CHAT_END_USER},headers:{"Prefer":"return=minimal"}});
+ state._ending=kind;
+ var done=function(){if(state._ending===kind)state._ending=null;};
+ if(req&&req.then)req.then(done,done);else done(); /* never error toast on end */
 }
-function retryEndChat(kind,force){
- var meta=chatMeta(kind);
- if(!meta.ended||meta.endStage>=2)return;
- if(!force&&Date.now()-(meta.endTryAt||0)<30000)return;
- meta.endTryAt=Date.now();setChatMeta(kind,meta);
- var gen=chatGen[kind];
- var step=function(){
-   var m2=chatMeta(kind);
-   if(m2.endStage>=2||gen!==chatGen[kind])return Promise.resolve();
-   var msg=m2.endStage===0?CHAT_THANKS:CHAT_END;
-   return postChatSupport(kind,msg).then(function(){
-     var m3=chatMeta(kind);m3.endStage=(m3.endStage||0)+1;m3.endTryAt=Date.now();setChatMeta(kind,m3);
-     return step();
-   });
- };
- step().catch(function(){});
+function clearChatThread(kind){
+ /* kind: user | guest | ai — fully separate cutoffs, auto-delete */
+ state.msg="";state.msgType="";
+ if(kind==="ai"){
+  var aiIds=aiVisibleRows().map(function(m){return m.id;});
+  var allIds=(state.support||[]).map(function(m){return String(m.id||"");}).filter(Boolean);
+  try{localStorage.setItem(aiMetaKey(),JSON.stringify({cutoffIds:allIds,cutoffMs:Date.now()}));}catch(e){}
+  state.aiLocal=[];
+  deleteChatRows("user",aiIds);
+  postEndMarker("ai");
+  refreshAiBox();
+  return;
+ }
+ var rows=visibleChat(kind),ids=rows.map(function(m){return m.id;});
+ var all=chatList(kind),cutoffMs=Date.now();
+ all.forEach(function(m){var t=chatTs(m);if(t>cutoffMs)cutoffMs=t;});
+ chatGen[kind]++;
+ setChatMeta(kind,{cutoff:new Date(cutoffMs).toISOString(),cutoffMs:cutoffMs,
+   cutoffIds:all.map(function(m){return String(m.id||"");}).filter(Boolean),
+   ended:false,session:uuid()});
+ if(kind==="guest"){state.guestSupport=[];state.guestDraft="";clearFormDraft(["guestChatInput"]);}
+ else{clearFormDraft(["chatInput"]);}
+ deleteChatRows(kind,ids);
+ postEndMarker(kind);
+ if(kind==="guest"){refreshGuestChatBox();scrollGuestChat();}
+ else{refreshChatBox();scrollChat();}
 }
+function endChat(kind){clearChatThread(kind);}
+function endAiChat(){clearChatThread("ai");}
+function retryEndChat(kind,force){} /* legacy: end is local+silent now */
 function newChat(kind){
  chatGen[kind]++;
  var rows=chatList(kind);
@@ -3238,8 +3234,9 @@ function newChat(kind){
  setChatMeta(kind,{cutoff:new Date(cutoffMs).toISOString(),cutoffMs:cutoffMs,
    cutoffIds:rows.map(function(m){return String(m.id||"");}).filter(Boolean),
    ended:false,session:uuid()});
+ state.msg="";
  if(kind==="guest"){state.guestSupport=[];state.guestDraft="";refreshGuestChatBox();scrollGuestChat();fetchGuestSupport();}
- else{state.support=[];refreshChatBox();scrollChat();fetchSupport();}
+ else{refreshChatBox();scrollChat();fetchSupport();}
 }
 function chatMessagesHtml(){return chatBubblesHtml("user");}
 function refreshChatBox(){
@@ -3276,7 +3273,7 @@ function stopSupportPolling(){
 }
 var chatSending={user:false,guest:false};
 function sendSupport(){
- if(chatEnded("user")||chatSending.user)return;
+ if(state._ending||chatSending.user)return;
  var el=document.getElementById("chatInput");
  if(!el)return;
  var text=el.value.trim().slice(0,2000);if(!text)return;
@@ -3296,7 +3293,7 @@ function sendSupport(){
  .then(function(){refreshChatBox();scrollChat();})
  .catch(function(e){
    if(!userPosted){var inp=document.getElementById("chatInput");if(inp)inp.value=text;formDrafts.chatInput=text;}
-   setupErr("supportMissing",t("chatSetup"),e);
+   state.msg="";refreshChatBox();
  })
  .then(function(){chatSending.user=false;});
 }
@@ -3376,7 +3373,7 @@ function toggleGuestChat(){
  if(state.guestChat)scrollGuestChat();
 }
 function sendGuestSupport(){
- if(chatEnded("guest")||chatSending.guest)return;
+ if(state._ending||chatSending.guest)return;
  var el=document.getElementById("guestChatInput");
  if(!el)return;
  var text=el.value.trim().slice(0,2000);if(!text)return;
@@ -3395,9 +3392,8 @@ function sendGuestSupport(){
  })
  .then(function(){refreshGuestChatBox();scrollGuestChat();})
  .catch(function(e){
-   state.guestMissing=isTableMissing(e);
    if(!userPosted){state.guestDraft=text;formDrafts.guestChatInput=text;}
-   if(!state.guestMissing)showMsg(errText(e));else render();
+   state.msg="";refreshGuestChatBox();
  })
  .then(function(){chatSending.guest=false;});
 }
