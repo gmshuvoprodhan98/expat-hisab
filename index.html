@@ -404,21 +404,60 @@ nav button.on .navIc{background:var(--accentSoft)}
 .feedTipIc .ic{width:20px;height:20px}.feedSvc{display:block;width:100%;text-align:start;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:0;margin:0 0 14px;overflow:hidden;box-shadow:var(--shadow);color:var(--text)}
 .feedSvc img{width:100%;height:auto;display:block}
 /* ===== প্রতিটি সেবার নিজস্ব থিম ===== */
-.svcPage{--svc:#0e9a6b;--svc2:#05573d}
-.svcPage .subHead h1{color:var(--svc2)}
+/* --svcText = থিম রঙের লেখা-উপযোগী রূপ: লাইটে গাঢ়, ডার্কে উজ্জ্বল (কনট্রাস্ট ঠিক রাখতে) */
+.svcPage{--svc:#0e9a6b;--svc2:#05573d;--svcText:#05573d}
+.svcPage .subHead h1{color:var(--svcText)}
 .svcPage .backBtn{background:linear-gradient(145deg,var(--svc),var(--svc2));color:#fff;border:none}
 .svcPage .card{border-top:4px solid var(--svc)}
 .svcPage .card button:not(.ghost):not(.iconbtn):not(.small.ghost){background:linear-gradient(145deg,var(--svc),var(--svc2));color:#fff;border-color:transparent}
-.svcPage .card button.ghost{color:var(--svc2);border-color:var(--svc)}
+.svcPage .card button.ghost{color:var(--svcText);border-color:var(--svc)}
 .svcPage .bar i{background:linear-gradient(90deg,var(--svc),var(--svc2))}
 .svcPage input:focus,.svcPage select:focus,.svcPage textarea:focus{border-color:var(--svc);box-shadow:0 0 0 3px color-mix(in srgb,var(--svc) 22%,transparent)}
-.svcPage h2,.svcPage h3{color:var(--svc2)}
-.svc-remit{--svc:#6366f1;--svc2:#312e81}.svc-inst{--svc:#0284c7;--svc2:#0c4a6e}
-.svc-debts{--svc:#9333ea;--svc2:#581c87}.svc-mess{--svc:#ea580c;--svc2:#7c2d12}
-.svc-goals{--svc:#16a34a;--svc2:#14532d}.svc-budget{--svc:#d97706;--svc2:#78350f}
-.svc-recurring{--svc:#0d9488;--svc2:#134e4a}.svc-ai{--svc:#db2777;--svc2:#831843}
-.svc-qr{--svc:#0891b2;--svc2:#164e63}.svc-report{--svc:#1d4ed8;--svc2:#172554}
-.svc-smart{--svc:#059669;--svc2:#064e3b}.svc-family{--svc:#e11d48;--svc2:#881337}
+.svcPage h2,.svcPage h3{color:var(--svcText)}
+.svc-remit{--svc:#6366f1;--svc2:#312e81;--svcText:#3730a3}.svc-inst{--svc:#0284c7;--svc2:#0c4a6e;--svcText:#075985}
+.svc-debts{--svc:#9333ea;--svc2:#581c87;--svcText:#6b21a8}.svc-mess{--svc:#ea580c;--svc2:#7c2d12;--svcText:#9a3412}
+.svc-goals{--svc:#16a34a;--svc2:#14532d;--svcText:#166534}.svc-budget{--svc:#d97706;--svc2:#78350f;--svcText:#92400e}
+.svc-recurring{--svc:#0d9488;--svc2:#134e4a;--svcText:#115e59}.svc-ai{--svc:#db2777;--svc2:#831843;--svcText:#9d174d}
+.svc-qr{--svc:#0891b2;--svc2:#164e63;--svcText:#155e75}.svc-report{--svc:#1d4ed8;--svc2:#172554;--svcText:#1e40af}
+.svc-smart{--svc:#059669;--svc2:#064e3b;--svcText:#065f46}.svc-family{--svc:#e11d48;--svc2:#881337;--svcText:#9f1239}
+/* ডার্ক মোড: গাঢ় থিম-রঙ লেখায় পড়া যেত না — উজ্জ্বল রূপ */
+:root[data-theme="dark"] .svcPage{--svcText:#5eead4}
+:root[data-theme="dark"] .svc-remit{--svcText:#a5b4fc}:root[data-theme="dark"] .svc-inst{--svcText:#7dd3fc}
+:root[data-theme="dark"] .svc-debts{--svcText:#d8b4fe}:root[data-theme="dark"] .svc-mess{--svcText:#fdba74}
+:root[data-theme="dark"] .svc-goals{--svcText:#86efac}:root[data-theme="dark"] .svc-budget{--svcText:#fcd34d}
+:root[data-theme="dark"] .svc-recurring{--svcText:#5eead4}:root[data-theme="dark"] .svc-ai{--svcText:#f9a8d4}
+:root[data-theme="dark"] .svc-qr{--svcText:#67e8f9}:root[data-theme="dark"] .svc-report{--svcText:#93c5fd}
+:root[data-theme="dark"] .svc-smart{--svcText:#6ee7b7}:root[data-theme="dark"] .svc-family{--svcText:#fda4af}
+@media (prefers-color-scheme:dark){
+:root:not([data-theme="light"]) .svcPage{--svcText:#5eead4}
+:root:not([data-theme="light"]) .svc-remit{--svcText:#a5b4fc}:root:not([data-theme="light"]) .svc-inst{--svcText:#7dd3fc}
+:root:not([data-theme="light"]) .svc-debts{--svcText:#d8b4fe}:root:not([data-theme="light"]) .svc-mess{--svcText:#fdba74}
+:root:not([data-theme="light"]) .svc-goals{--svcText:#86efac}:root:not([data-theme="light"]) .svc-budget{--svcText:#fcd34d}
+:root:not([data-theme="light"]) .svc-recurring{--svcText:#5eead4}:root:not([data-theme="light"]) .svc-ai{--svcText:#f9a8d4}
+:root:not([data-theme="light"]) .svc-qr{--svcText:#67e8f9}:root:not([data-theme="light"]) .svc-report{--svcText:#93c5fd}
+:root:not([data-theme="light"]) .svc-smart{--svcText:#6ee7b7}:root:not([data-theme="light"]) .svc-family{--svcText:#fda4af}
+}
+/* ডার্ক মোডে অন্যান্য কম-কনট্রাস্ট লেখা/আইকন উজ্জ্বল */
+:root[data-theme="dark"] .t-blue{color:#7db8f7}:root[data-theme="dark"] .t-purple{color:#c4a5ff}
+:root[data-theme="dark"] .t-orange{color:#ffb27a}:root[data-theme="dark"] .t-green{color:#4ade9e}
+:root[data-theme="dark"] .t-teal{color:#2dd4bf}:root[data-theme="dark"] .t-pink{color:#f9a8d4}
+:root[data-theme="dark"] .t-indigo{color:#a5b4fc}:root[data-theme="dark"] .t-amber{color:#fbbf24}
+:root[data-theme="dark"] .feedTipIc{color:var(--green)}
+:root[data-theme="dark"] .langItem.on{color:var(--green)}
+:root[data-theme="dark"] .wizMeta b{color:var(--green)}
+:root[data-theme="dark"] .wizLabels span.done{color:var(--green)}
+:root[data-theme="dark"] .choiceRow button.on{color:var(--green)}
+@media (prefers-color-scheme:dark){
+:root:not([data-theme="light"]) .t-blue{color:#7db8f7}:root:not([data-theme="light"]) .t-purple{color:#c4a5ff}
+:root:not([data-theme="light"]) .t-orange{color:#ffb27a}:root:not([data-theme="light"]) .t-green{color:#4ade9e}
+:root:not([data-theme="light"]) .t-teal{color:#2dd4bf}:root:not([data-theme="light"]) .t-pink{color:#f9a8d4}
+:root:not([data-theme="light"]) .t-indigo{color:#a5b4fc}:root:not([data-theme="light"]) .t-amber{color:#fbbf24}
+:root:not([data-theme="light"]) .feedTipIc{color:var(--green)}
+:root:not([data-theme="light"]) .langItem.on{color:var(--green)}
+:root:not([data-theme="light"]) .wizMeta b{color:var(--green)}
+:root:not([data-theme="light"]) .wizLabels span.done{color:var(--green)}
+:root:not([data-theme="light"]) .choiceRow button.on{color:var(--green)}
+}
 
 
 .proPoster{position:relative;display:block;overflow:hidden;text-align:start;color:#12261e;padding:14px 14px 0;background:linear-gradient(160deg,var(--soft),#fff 72%)}
@@ -4333,7 +4372,8 @@ function viewMore(){
  };
  if(state.screen&&screens[state.screen]){
    var sc=screens[state.screen];
-   return msgHtml()+'<div class="svcPage svc-'+state.screen+'"><div class="subHead"><button class="backBtn" aria-label="'+esc(L("ফিরে যাও","Back"))+'" onclick="closeScreen()">'+icon("back")+"</button><h1>"+sc[0]+'</h1></div>'+'<div class="card">'+sc[1]()+"</div></div>";
+   var pdfBtn=(["mess","report","smart"].indexOf(state.screen)>=0)?"":svcPdfBtnHtml(state.screen);
+   return msgHtml()+'<div class="svcPage svc-'+state.screen+'"><div class="subHead"><button class="backBtn" aria-label="'+esc(L("ফিরে যাও","Back"))+'" onclick="closeScreen()">'+icon("back")+"</button><h1>"+sc[0]+'</h1></div>'+'<div class="card">'+sc[1]()+pdfBtn+"</div></div>";
  }
  var dueCount=state.inst.filter(function(i){return !i.paid;}).length;
  var debtCount=state.debts.filter(function(d){return !d.settled;}).length;
@@ -4944,6 +4984,192 @@ function smartSummaryText(){
  if(pm.top)lines.push(L("সবচেয়ে বেশি খরচ: ","Biggest expense: ")+catName(pm.top)+" — "+fmt(pm.topAmt));
  if(lm.exp>0)lines.push(L("গত মাসের তুলনায় খরচ ","Expense vs last month: ")+(pm.exp>=lm.exp?"▲ ":"▼ ")+Math.abs(Math.round((pm.exp-lm.exp)/lm.exp*100))+"%");
  return lines.join("\n");}
+function svcPdfBtnHtml(key){
+ return '<div class="shareRow"><button class="ghost" onclick="shareServicePdf(\''+key+'\')">'+icon("chart")+
+  L("এই সেবার PDF রিপোর্ট","PDF report for this service")+"</button></div>";}
+function svcPdfBase(title,subtitle,filename,cards,sections,note){
+ var name=profileName();
+ return {title:title,subtitle:subtitle+(name?" • "+name:"")+" • Expat Hisab",
+  filename:filename,footer:"Expat Hisab • "+L("নিজের হিসাব নিজের হাতে","Your money, in your own hands"),
+  pageLabel:L("পৃষ্ঠা","Page"),cards:cards,note:note||(L("রিপোর্ট তৈরি: ","Generated: ")+today()),sections:sections};}
+function servicePdfData(key){
+ var tt=totals();
+ if(key==="remit"){
+  var rows=state.remit||[],sent=0,fees=0;
+  var list=rows.map(function(r){
+   var fc=r.from_currency||r.currency||curCode(),tc=r.to_currency||"BDT";
+   var recv=r.amount_received!=null?Number(r.amount_received):(r.amount_received_bdt!=null?Number(r.amount_received_bdt):(Number(r.amount_sent)||0)*(Number(r.exchange_rate)||0));
+   sent+=Number(r.amount_sent)||0;fees+=Number(r.fee)||0;
+   return {l:fmtCur(fc,Number(r.amount_sent)||0)+" → "+fmtCur(tc,recv),
+    sub:[r.date,r.receiver_name,r.method,r.purpose,(Number(r.fee)>0?L("ফি ","fee ")+fmtCur(fc,Number(r.fee)):"")].filter(Boolean).join(" • "),
+    r:fmtCur(tc,recv),tone:"pos"};});
+  if(!rows.length)list=state.tx.filter(function(x){return x.category==="remittance";}).map(function(x){
+   sent+=Number(x.amount)||0;
+   return {l:x.note||catName("remittance"),sub:String(x.date||""),r:fmt(x.amount),tone:"neg"};});
+  return svcPdfBase(L("দেশে টাকা পাঠানোর রিপোর্ট","Money Sent Home Report"),
+   L("পাঠানোর সম্পূর্ণ হিসাব","Complete sending history"),"ExpatHisab-Remittance-"+today()+".pdf",
+   [{label:L("মোট পাঠানো","Total sent"),value:fmt(sent),tone:"neg"},
+    {label:L("মোট ফি","Total fees"),value:fmt(fees),tone:"neg"},
+    {label:L("মোট বার","Times sent"),value:String(list.length),tone:"pos"}],
+   [{heading:L("পাঠানোর ইতিহাস","Sending history"),total:list.length+" "+L("টি","entries"),
+     empty:L("এখনো টাকা পাঠানোর হিসাব নেই","No money-sent entries yet"),rows:list}]);}
+ if(key==="inst"){
+  var due=0,paid=0;
+  var list2=(state.inst||[]).slice().sort(function(a,b){return String(a.due_date).localeCompare(String(b.due_date));}).map(function(i){
+   if(i.paid)paid+=Number(i.amount)||0;else due+=Number(i.amount)||0;
+   var overdue=!i.paid&&String(i.due_date)<today();
+   return {l:i.title||"",sub:(i.provider||"")+" • "+L("শেষ তারিখ ","Due ")+i.due_date+" • "+
+    (i.paid?L("পরিশোধ হয়েছে","Paid"):overdue?L("মেয়াদ পেরিয়েছে","Overdue"):L("বাকি আছে","Pending")),
+    r:fmt(i.amount),tone:i.paid?"pos":overdue?"neg":""};});
+  return svcPdfBase(L("কিস্তির রিপোর্ট","Instalments Report"),L("বাকি ও পরিশোধের হিসাব","Due and paid accounts"),
+   "ExpatHisab-Instalments-"+today()+".pdf",
+   [{label:L("মোট বাকি","Total due"),value:fmt(due),tone:"neg"},
+    {label:L("মোট পরিশোধ","Total paid"),value:fmt(paid),tone:"pos"},
+    {label:L("কিস্তির সংখ্যা","Instalments"),value:String(list2.length),tone:"pos"}],
+   [{heading:L("সব কিস্তি","All instalments"),total:L("বাকি ","Due ")+fmt(due),
+     empty:L("কোনো কিস্তি নেই","No instalments"),rows:list2}]);}
+ if(key==="debts"){
+  var recv2=0,pay2=0;
+  var list3=(state.debts||[]).map(function(d){
+   if(!d.settled){if(d.kind==="receivable")recv2+=Number(d.amount)||0;else pay2+=Number(d.amount)||0;}
+   return {l:d.name||"",sub:(d.kind==="receivable"?L("আমি পাবো","I will receive"):L("আমার থেকে পাবে","They will receive from me"))+
+    " • "+(d.date||"")+(d.note?" • "+d.note:"")+(d.settled?" • "+L("শেষ","Settled"):""),
+    r:fmt(d.amount),tone:d.kind==="receivable"?"pos":"neg"};});
+  return svcPdfBase(L("পাওনা-দেনার রিপোর্ট","Receivables & Payables Report"),L("নামসহ সম্পূর্ণ হিসাব","Complete named accounts"),
+   "ExpatHisab-Debts-"+today()+".pdf",
+   [{label:L("মোট পাবো","Total to receive"),value:fmt(recv2),tone:"pos"},
+    {label:L("মোট দেবো","Total to pay"),value:fmt(pay2),tone:"neg"},
+    {label:L("পার্থক্য","Net"),value:fmt(recv2-pay2),tone:(recv2-pay2)>=0?"pos":"neg"}],
+   [{heading:L("সব পাওনা-দেনা","All receivables & payables"),total:L("পার্থক্য ","Net ")+fmt(recv2-pay2),
+     empty:L("পাওনা-দেনা নেই","No debts"),rows:list3}]);}
+ if(key==="goals"){
+  var saved=0,target=0;
+  var list4=(state.goals||[]).map(function(g){
+   var sv=Number(g.saved_amount)||0,tg=Number(g.target_amount)||0;saved+=sv;target+=tg;
+   var pct=tg?Math.min(100,Math.round(sv/tg*100)):0;
+   return {l:g.title||"",sub:fmt(sv)+" / "+fmt(tg)+" ("+pct+"%) • "+L("বাকি ","Remaining ")+fmt(Math.max(0,tg-sv)),
+    r:pct+"%",tone:"pos",bar:tg?sv/tg:0};});
+  return svcPdfBase(L("সঞ্চয়ের লক্ষ্যের রিপোর্ট","Savings Goals Report"),L("লক্ষ্য ও জমার অগ্রগতি","Goals and saving progress"),
+   "ExpatHisab-Goals-"+today()+".pdf",
+   [{label:L("মোট জমা","Total saved"),value:fmt(saved),tone:"pos"},
+    {label:L("মোট লক্ষ্য","Total target"),value:fmt(target),tone:"pos"},
+    {label:L("বাকি","Remaining"),value:fmt(Math.max(0,target-saved)),tone:"neg"}],
+   [{heading:L("সব লক্ষ্য","All goals"),total:list4.length+" "+L("টি","goals"),
+     empty:L("এখনো লক্ষ্য নেই","No goals yet"),rows:list4}]);}
+ if(key==="budget"){
+  var limT=0,spT=0;
+  var list5=(state.budgets||[]).map(function(b){
+   var cur=b.currency||curCode(),lim=Number(b.monthly_limit)||0,sp=budgetSpent(b.category,cur);
+   limT+=lim;spT+=sp;var pct=lim>0?Math.round(sp/lim*100):0;
+   return {l:catName(b.category),sub:fmtCur(cur,sp)+" / "+fmtCur(cur,lim)+" • "+pct+"%"+
+    (lim>0&&sp>lim?" • "+L("বাজেট পেরিয়ে গেছে","Over budget"):""),
+    r:fmtCur(cur,Math.max(0,lim-sp)),tone:sp>lim?"neg":"pos",bar:lim?sp/lim:0};});
+  return svcPdfBase(L("মাসিক বাজেটের রিপোর্ট","Monthly Budget Report"),reportMonthLabel(today().slice(0,7)),
+   "ExpatHisab-Budget-"+today().slice(0,7)+".pdf",
+   [{label:L("মোট বাজেট","Total budget"),value:fmt(limT),tone:"pos"},
+    {label:L("খরচ হয়েছে","Spent"),value:fmt(spT),tone:"neg"},
+    {label:L("বাকি","Remaining"),value:fmt(limT-spT),tone:(limT-spT)>=0?"pos":"neg"}],
+   [{heading:L("খাত অনুযায়ী বাজেট","Budget by category"),total:fmt(spT)+" / "+fmt(limT),
+     empty:L("এখনো বাজেট নেই","No budgets yet"),rows:list5}]);}
+ if(key==="recurring"){
+  var activeT=0,activeN=0;
+  var list6=(state.recurring||[]).map(function(r){
+   if(r.active){activeT+=Number(r.amount)||0;activeN++;}
+   return {l:r.title||"",sub:catName(r.category)+" • "+L("প্রতি মাসের ","Day ")+r.day_of_month+
+    (r.active?"":" • "+L("বন্ধ","Off")),r:fmtCur(r.currency||curCode(),r.amount),tone:r.active?"neg":"muted"};});
+  return svcPdfBase(L("রিকারিং খরচের রিপোর্ট","Recurring Expenses Report"),L("প্রতি মাসের নির্দিষ্ট খরচ","Fixed monthly costs"),
+   "ExpatHisab-Recurring-"+today()+".pdf",
+   [{label:L("মাসে মোট (চালু)","Monthly total (active)"),value:fmt(activeT),tone:"neg"},
+    {label:L("চালু আছে","Active"),value:String(activeN),tone:"pos"},
+    {label:L("মোট রিকারিং","Total recurring"),value:String(list6.length),tone:"pos"}],
+   [{heading:L("সব রিকারিং খরচ","All recurring expenses"),total:fmt(activeT),
+     empty:L("এখনো রিকারিং খরচ নেই","No recurring expenses yet"),rows:list6}]);}
+ if(key==="ai"){
+  var ins=aiInsights();
+  return svcPdfBase("Expat Hisab AI Suggestions",L("নিজের হিসাব থেকে সাজেশন","Suggestions from your own records"),
+   "ExpatHisab-AI-Suggestions-"+today()+".pdf",
+   [{label:L("এই মাসের আয়","Income this month"),value:fmt(tt.mi),tone:"pos"},
+    {label:L("এই মাসের খরচ","Expense this month"),value:fmt(tt.me),tone:"neg"},
+    {label:L("ব্যালেন্স","Balance"),value:fmt(tt.balance),tone:tt.balance>=0?"pos":"neg"}],
+   [{heading:L("সাজেশন","Suggestions"),total:ins.length+" "+L("টি","suggestions"),empty:"",
+     rows:ins.map(function(x,i){return {l:(i+1)+". "+x,r:""};})}]);}
+ if(key==="family"){
+  var pm=periodStats(undefined,0);
+  var codes=(state.familyShares||[]).map(function(f){
+   return {l:f.invite_code||"",sub:(f.label||L("পরিবার","Family"))+(f.active?" • "+L("চালু","Active"):" • "+L("বন্ধ","Revoked")),
+    r:f.active?L("চালু","Active"):L("বন্ধ","Revoked"),tone:f.active?"pos":"muted"};});
+  return svcPdfBase(L("পরিবার শেয়ারের রিপোর্ট","Family Sharing Report"),L("শুধু সারাংশ, নিরাপদে","Summary only, safely"),
+   "ExpatHisab-Family-"+today()+".pdf",
+   [{label:L("ব্যালেন্স","Balance"),value:fmt(tt.balance),tone:tt.balance>=0?"pos":"neg"},
+    {label:L("এই মাসের আয়","Income this month"),value:fmt(pm.inc),tone:"pos"},
+    {label:L("এই মাসের খরচ","Expense this month"),value:fmt(pm.exp),tone:"neg"}],
+   [{heading:L("শেয়ার কোড","Share codes"),total:codes.length+" "+L("টি","codes"),
+     empty:L("এখনো শেয়ার কোড নেই","No share codes yet"),rows:codes},
+    {heading:L("পরিবার যা দেখবে (সারাংশ)","What family sees (summary)"),total:"",empty:"",rows:[
+     {l:L("মোট ব্যালেন্স","Balance"),r:fmt(tt.balance),tone:tt.balance>=0?"pos":"neg"},
+     {l:L("এই মাসে বাকি","Left this month"),r:fmt(pm.left),tone:pm.left>=0?"pos":"neg",bold:true}]}]);}
+ if(key==="qr"){
+  return svcPdfBase(L("QR / রেফারেল রিপোর্ট","QR / Referral Report"),L("স্ক্যান করলেই অ্যাপ ডাউনলোড","Scan to download the app"),
+   "ExpatHisab-QR-"+today()+".pdf",
+   [{label:L("অ্যাপ","App"),value:"Expat Hisab",tone:"pos"},
+    {label:L("ভার্সন","Version"),value:L("সর্বশেষ","Latest"),tone:"pos"},
+    {label:L("দাম","Price"),value:L("ফ্রি","Free"),tone:"pos"}],
+   [{heading:L("ডাউনলোড লিংক","Download link"),total:"",empty:"",rows:[
+     {l:APK_DOWNLOAD_URL,sub:L("বন্ধুর ফোনের ক্যামেরা দিয়ে QR স্ক্যান করলেই সবসময় সর্বশেষ ভার্সন ডাউনলোড হবে। অ্যাপের প্রোফাইলে QR কোড আছে।","Scanning the QR with a friend's camera always downloads the latest version. The QR code is in the app Profile."),r:""}]}]);}
+ return smartPdfData();
+}
+function shareServicePdf(key){
+ var meta={
+  remit:[L("দেশে টাকা পাঠানো সেবা","Send Money Home service"),L("দেশে পাঠানো টাকার সম্পূর্ণ হিসাব দেখা ও শেয়ার করা","Review and share the complete money-sent history")],
+  inst:[L("কিস্তি সেবা","Instalments service"),L("কিস্তির বাকি, পরিশোধ ও শেষ তারিখের হিসাব দেখা ও শেয়ার করা","Review and share instalment dues, payments and due dates")],
+  debts:[L("পাওনা-দেনা সেবা","Receivables & Payables service"),L("কে কত পাবে ও কার কাছে কত — নামসহ হিসাব দেখা ও শেয়ার করা","Review and share who owes whom, by name")],
+  goals:[L("সঞ্চয়ের লক্ষ্য সেবা","Savings Goals service"),L("সঞ্চয়ের লক্ষ্য, জমা ও বাকির অগ্রগতি দেখা ও শেয়ার করা","Review and share savings goals, deposits and remaining progress")],
+  budget:[L("মাসিক বাজেট সেবা","Monthly Budget service"),L("খাত অনুযায়ী মাসিক বাজেট, খরচ ও বাকি দেখা ও শেয়ার করা","Review and share monthly category budgets, spending and remaining amounts")],
+  recurring:[L("রিকারিং খরচ সেবা","Recurring Expenses service"),L("প্রতি মাসের নির্দিষ্ট খরচের তালিকা দেখা ও শেয়ার করা","Review and share the fixed monthly recurring costs")],
+  ai:["AI Suggestions",L("নিজের হিসাব থেকে তৈরি সাজেশন দেখা ও শেয়ার করা","Review and share suggestions made from your own records")],
+  family:[L("পরিবার শেয়ার সেবা","Family Sharing service"),L("পরিবার শেয়ারের কোড ও সারাংশ দেখা ও শেয়ার করা","Review and share family sharing codes and summary")],
+  qr:[L("QR / রেফারেল সেবা","QR / Referral service"),L("অ্যাপ ডাউনলোডের লিংক শেয়ার করা","Share the app download link")]
+ }[key]||[L("সেবা","Service"),L("হিসাব দেখা ও শেয়ার করা","Review and share accounts")];
+ sharePdf(function(){return servicePdfData(key);},{service:meta[0],purpose:meta[1]});}
+function smartPdfData(){
+ var w=periodStats(7),pm=periodStats(undefined,0),lm=periodStats(undefined,-1);
+ function rows(s){var r=[
+  {l:L("আয়","Income"),r:fmt(s.inc),tone:"pos"},
+  {l:L("খরচ","Expense"),r:fmt(s.exp),tone:"neg"},
+  {l:L("বাকি","Left"),r:fmt(s.left),tone:s.left>=0?"pos":"neg",bold:true}];
+  if(s.top)r.push({l:L("সবচেয়ে বেশি খরচ","Biggest expense"),sub:catName(s.top),r:fmt(s.topAmt),tone:"neg"});
+  if(s.saveRate!==null)r.push({l:L("আয়ের বাকি","Income left"),r:s.saveRate+"%",tone:s.saveRate>=0?"pos":"neg"});
+  r.push({l:L("লেনদেন","Transactions"),r:s.count+" "+L("টি","entries")});
+  return r;}
+ var sections=[
+  {heading:L("শেষ ৭ দিন","Last 7 days"),total:fmt(w.left),empty:"",rows:rows(w)},
+  {heading:L("এই মাস","This month"),total:fmt(pm.left),empty:"",rows:rows(pm)},
+  {heading:L("গত মাস","Last month"),total:fmt(lm.left),empty:"",rows:rows(lm)}];
+ if(lm.exp>0)sections.push({heading:L("তুলনা","Comparison"),total:"",empty:"",rows:[
+  {l:L("গত মাসের তুলনায় এই মাসের খরচ","This month vs last month expense"),
+   r:(pm.exp>=lm.exp?"▲ ":"▼ ")+Math.abs(Math.round((pm.exp-lm.exp)/lm.exp*100))+"%",
+   tone:pm.exp>=lm.exp?"neg":"pos",bold:true}]});
+ var name=profileName();
+ return {
+  title:L("স্মার্ট সারাংশ রিপোর্ট","Smart Summary Report"),
+  subtitle:L("শেষ ৭ দিন • এই মাস • গত মাস","Last 7 days • This month • Last month")+(name?" • "+name:"")+" • Expat Hisab",
+  filename:"ExpatHisab-Smart-Summary-"+today()+".pdf",
+  footer:"Expat Hisab • "+L("নিজের হিসাব নিজের হাতে","Your money, in your own hands"),
+  pageLabel:L("পৃষ্ঠা","Page"),
+  cards:[
+   {label:L("এই মাসের আয়","Income this month"),value:fmt(pm.inc),tone:"pos"},
+   {label:L("এই মাসের খরচ","Expense this month"),value:fmt(pm.exp),tone:"neg"},
+   {label:L("এই মাসে বাকি","Left this month"),value:fmt(pm.left),tone:pm.left>=0?"pos":"neg"}],
+  note:L("শেষ ৭ দিনে বাকি: ","Left in last 7 days: ")+fmt(w.left)+" • "+
+       L("রিপোর্ট তৈরি: ","Generated: ")+today(),
+  sections:sections
+ };
+}
+function shareSmartPdf(){sharePdf(smartPdfData,{
+ service:L("স্মার্ট সারাংশ সেবা","Smart Summary service"),
+ purpose:L("শেষ ৭ দিন, এই মাস ও গত মাসের আয়-খরচ, বাকি এবং সবচেয়ে বড় খরচের তুলনামূলক সারাংশ দেখা ও শেয়ার করা",
+           "Review and share the comparative income, expense, balance and biggest-expense summary for the last 7 days, this month and last month"),
+ period:L("শেষ ৭ দিন • এই মাস • গত মাস","Last 7 days • This month • Last month")});}
 function smartBodyHtml(){
  var w=periodStats(7),pm=periodStats(undefined,0),lm=periodStats(undefined,-1);
  function card(title,s){return '<div class="card" style="margin:12px 0"><h3>'+esc(title)+'</h3>'+
@@ -4952,7 +5178,7 @@ function smartBodyHtml(){
   (s.saveRate!==null?'<p class="muted">'+L("আয়ের বাকি: ","Income left: ")+s.saveRate+"%</p>":"")+'</div>';}
  var h=card(L("শেষ ৭ দিন","Last 7 days"),w)+card(L("এই মাস","This month"),pm)+card(L("গত মাস","Last month"),lm);
  if(lm.exp>0)h+='<p class="muted">'+L("গত মাসের তুলনায় এই মাসের খরচ ","This month vs last month expense: ")+(pm.exp>=lm.exp?"▲ ":"▼ ")+Math.abs(Math.round((pm.exp-lm.exp)/lm.exp*100))+"%</p>";
- h+='<button onclick="shareText(\'Expat Hisab\',smartSummaryText())">'+icon("share")+L("সারাংশ শেয়ার করো","Share summary")+'</button>';
+ h+='<div class="shareRow"><button onclick="shareText(\'Expat Hisab\',smartSummaryText())">'+icon("share")+L("সারাংশ শেয়ার করো","Share summary")+'</button><button class="ghost" onclick="shareSmartPdf()">'+icon("chart")+L("PDF ফাইল","PDF file")+'</button></div>';
  return h;}
 function goalPlanKey(){return userKey("eh_goal_months");}
 function goalMonths(id){try{return Number((JSON.parse(localStorage.getItem(goalPlanKey())||"{}"))[id])||12;}catch(e){return 12;}}
