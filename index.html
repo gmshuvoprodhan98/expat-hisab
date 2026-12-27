@@ -4372,7 +4372,7 @@ function viewMore(){
  };
  if(state.screen&&screens[state.screen]){
    var sc=screens[state.screen];
-   var pdfBtn=(["mess","report","smart"].indexOf(state.screen)>=0)?"":svcPdfBtnHtml(state.screen);
+   var pdfBtn=(["mess","report","smart","qr"].indexOf(state.screen)>=0)?"":svcPdfBtnHtml(state.screen);
    return msgHtml()+'<div class="svcPage svc-'+state.screen+'"><div class="subHead"><button class="backBtn" aria-label="'+esc(L("ফিরে যাও","Back"))+'" onclick="closeScreen()">'+icon("back")+"</button><h1>"+sc[0]+'</h1></div>'+'<div class="card">'+sc[1]()+pdfBtn+"</div></div>";
  }
  var dueCount=state.inst.filter(function(i){return !i.paid;}).length;
