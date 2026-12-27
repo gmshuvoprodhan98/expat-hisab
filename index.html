@@ -3993,7 +3993,7 @@ function viewProfile(){
    '<label>'+L("আবার পাসওয়ার্ড","Repeat password")+'</label><input id="psNewPass2" type="password" autocomplete="new-password">'+
    '<button onclick="psUpdatePassword()" '+(state.busy?"disabled":"")+">"+L("পাসওয়ার্ড আপডেট করো","Update password")+"</button>";
  h+=group(L("অথেনটিকেশন","Authentication"),
-   rowToggle("psSecurity","finger",L("ফিঙ্গারপ্রিন্ট সার্ভিস","Fingerprint Service"),esc(fingerVal))+
+   rowToggle("psSecurity","finger",L("Face ID সার্ভিস","Face ID Service"),esc(fingerVal))+
    rowToggle("psSecurity","lock","MPIN",lockOn?esc(L("চালু আছে","Activated")):"","2")+
    panel("psSecurity",securityHtml())+
    rowToggle("psPass","shield",L("পাসওয়ার্ড আপডেট","Update Password"),"")+panel("psPass",passPanel));
@@ -5213,6 +5213,113 @@ if(getSess()&&state.authMode!=="reset")loadAll();
 setTimeout(function(){checkForUpdate(false);fetchPromos(false);},__ptrReloaded?500:1200);
 </script>
 <script>setTimeout(function(){var sp=document.getElementById("splash");if(sp){sp.classList.add("gone");setTimeout(function(){sp.remove();},600);}},1650);</script>
+
+<script>
+(function(){
+ var _origLockOverlay=window.lockOverlayHtml;
+ function b64u(buf){var b=new Uint8Array(buf),s="";for(var i=0;i<b.length;i++)s+=String.fromCharCode(b[i]);
+  return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
+ function unb64u(s){s=String(s).replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";
+  var bin=atob(s),b=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return b.buffer;}
+ function challenge(){var b=new Uint8Array(32);crypto.getRandomValues(b);return b;}
+ window.faceIdSupported=function(){try{return !!(window.isSecureContext&&window.PublicKeyCredential&&navigator.credentials&&navigator.credentials.create&&navigator.credentials.get);}catch(e){return false;}};
+ window.biometricOk=function(){return window.faceIdSupported()&&window._faceAvail!==false;};
+ try{if(window.PublicKeyCredential&&PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable)
+  PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(function(ok){window._faceAvail=!!ok;}).catch(function(){});}catch(e){}
+ window.registerFaceId=function(){
+  var c=lockCfg();
+  if(!c||!c.pinHash){showMsg(L("আগে PIN সেট করো, তারপর Face ID চালু করো।","Set a PIN first, then turn on Face ID."));return;}
+  if(!window.faceIdSupported()){showMsg(L("এই Safari-তে Face ID পাওয়া যাচ্ছে না — PIN দিয়ে খুলতে হবে।","Face ID is not available in this Safari — use PIN."));return;}
+  var uid=new TextEncoder().encode(String(curUid()).slice(0,64));
+  navigator.credentials.create({publicKey:{
+   challenge:challenge(),
+   rp:{name:"Expat Hisab",id:location.hostname},
+   user:{id:uid,name:profileName()||"Expat Hisab",displayName:profileName()||"Expat Hisab"},
+   pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],
+   authenticatorSelection:{authenticatorAttachment:"platform",residentKey:"preferred",userVerification:"required"},
+   timeout:60000,attestation:"none"
+  }}).then(function(cred){
+   if(!cred)throw new Error("no credential");
+   var c2=lockCfg()||{};c2.faceCredId=b64u(cred.rawId);c2.biometric=true;c2.face=true;saveLockCfg(c2);
+   showMsg(L("Face ID চালু হয়েছে 🩵 এখন অ্যাপ খুললে Face ID-ই প্রধান, PIN ফলব্যাক।","Face ID is on 🩵 It is now the main unlock, PIN is the fallback."),"ok");render();
+  }).catch(function(e){
+   showMsg(L("Face ID চালু হয়নি — আবার চেষ্টা করো, PIN তো আছেই।","Face ID setup did not finish — try again, PIN still works."));
+  });
+ };
+ window.disableFaceId=function(){var c=lockCfg()||{};delete c.faceCredId;c.biometric=false;c.face=false;saveLockCfg(c);
+  showMsg(L("Face ID বন্ধ হয়েছে, PIN লক চালু আছে।","Face ID off, PIN lock stays on."),"ok");render();};
+ window.toggleBiometric=function(on){if(on)window.registerFaceId();else window.disableFaceId();};
+ window.unlockBiometric=function(auto){
+  if(state._bioInProgress)return;
+  var c=lockCfg();
+  if(!c||!c.faceCredId||!window.faceIdSupported()){
+   if(!auto)showMsg(L("Face ID সেট করা নেই — PIN দিয়ে খোলো। প্রোফাইল > Face ID সার্ভিস থেকে চালু করা যাবে।","Face ID is not set up — use PIN. Turn it on in Profile > Face ID Service."));
+   return;}
+  state._bioInProgress=true;
+  navigator.credentials.get({publicKey:{
+   challenge:challenge(),rpId:location.hostname,timeout:60000,userVerification:"required",
+   allowCredentials:[{type:"public-key",id:unb64u(c.faceCredId),transports:["internal"]}]
+  }}).then(function(cred){
+   state._bioInProgress=false;
+   if(cred&&window.onBiometricResult)window.onBiometricResult(true);
+   else showMsg(L("Face ID হয়নি — PIN দিয়ে খোলো।","Face ID did not work — use PIN."));
+  }).catch(function(e){
+   state._bioInProgress=false;
+   if(!auto)showMsg(L("Face ID হয়নি — PIN দিয়ে খোলো।","Face ID did not work — use PIN."));
+  });
+ };
+ /* Safari needs a tap for WebAuthn, so no auto Face ID prompt on open:
+    the lock screen shows a big Face ID button first, PIN keypad below. */
+ window.scheduleBiometricAuto=function(){state._bioAutoTried=true;};
+ window.lockOverlayHtml=function(){
+  var h=_origLockOverlay();var c=lockCfg()||{};
+  h=h.replace('aria-label="fingerprint"','aria-label="Face ID"');
+  if(c.faceCredId&&c.biometric){
+   var btn='<button class="faceUnlockBtn" onclick="unlockBiometric()">'+icon("finger")+
+    L("Face ID দিয়ে খোলো","Unlock with Face ID")+'</button>'+
+    '<div class="faceOrPin">'+L("অথবা PIN দাও","or enter PIN")+'</div>';
+   h=h.replace('<div class="keypad">',btn+'<div class="keypad">');
+  }
+  return h;
+ };
+ window.securityHtml=function(){
+  var c=lockCfg();var h='<h3>'+icon("lock")+L("নিরাপত্তা","Security")+"</h3>";
+  if(c&&c.pinHash){
+   h+='<p class="muted">🟢 '+L("PIN লক চালু আছে। অ্যাপ খুললে/ফিরে এলে Face ID বা PIN লাগবে।","PIN lock is on. Face ID or PIN is needed on open/return.")+"</p>";
+   if(c.faceCredId&&c.biometric){
+    h+='<p class="muted">🟢 '+L("Face ID চালু আছে — এটাই প্রধান আনলক, PIN ফলব্যাক।","Face ID is on — it is the main unlock, PIN is the fallback.")+"</p>"+
+     '<button onclick="lockNow()">'+L("এখনই লক করে Face ID টেস্ট করো","Lock now & test Face ID")+"</button>"+
+     '<button class="ghost" onclick="disableFaceId()">'+L("Face ID বন্ধ করো","Turn off Face ID")+"</button>";
+   }else if(window.faceIdSupported()){
+    h+='<p class="muted">'+L("আইফোনে ফিঙ্গারপ্রিন্ট নেই, তাই Face ID-ই প্রধান হবে। চালু করতে একবার Face ID দেখাতে হবে।","iPhone has no fingerprint, so Face ID will be the main unlock. Confirm with Face ID once to turn it on.")+"</p>"+
+     '<button onclick="registerFaceId()">'+icon("finger")+L("Face ID চালু করো","Turn on Face ID")+"</button>";
+   }else{
+    h+='<p class="muted">'+L("এই Safari-তে Face ID পাওয়া যাচ্ছে না — PIN দিয়েই খুলতে হবে।","Face ID is not available in this Safari — PIN unlock only.")+"</p>";
+   }
+   h+='<p class="muted">'+L("নোট: Safari-তে Face ID নিজে থেকে আসে না, লক স্ক্রিনে Face ID বাটনে ট্যাপ করতে হয়। Safari ডাটা মুছলে PIN/Face ID সেটআপও মুছে যাবে, তখন আবার লগইন করে সেট করতে হবে।","Note: in Safari Face ID does not start by itself — tap the Face ID button on the lock screen. Clearing Safari data removes the PIN/Face ID setup; log in and set it up again.")+"</p>"+
+    '<button class="ghost" onclick="lockNow()">'+L("এখনই লক করো","Lock now")+'</button><label>'+L("আগের PIN","Current PIN")+'</label><input id="curPin" type="password" inputmode="numeric" maxlength="6"><button class="danger" onclick="removePin()">'+L("PIN লক বন্ধ করো","Remove PIN lock")+"</button>";
+  }else{
+   h+='<p class="muted">'+L("টাকার অ্যাপ সুরক্ষিত রাখতে আগে PIN লক চালু করো, তারপর এখান থেকেই Face ID চালু হবে — Face ID প্রধান, PIN ফলব্যাক।","Turn on PIN lock first, then enable Face ID here — Face ID main, PIN fallback.")+'</p><div class="row"><div><label>'+L("নতুন PIN (৪–৬ সংখ্যা)","New PIN (4–6 digits)")+'</label><input id="newPin" type="password" inputmode="numeric" maxlength="6"></div><div><label>'+L("আবার PIN","Repeat PIN")+'</label><input id="newPin2" type="password" inputmode="numeric" maxlength="6"></div></div><button onclick="setPin()">'+L("PIN লক চালু করো","Turn on PIN lock")+"</button>";
+  }
+  return h;
+ };
+ /* Lock again after being away 5+ minutes, like the main app resume lock. */
+ var hiddenAt=0;
+ document.addEventListener("visibilitychange",function(){
+  if(document.hidden){hiddenAt=Date.now();return;}
+  var c=lockCfg();
+  if(c&&c.pinHash&&getSess()&&!state.locked&&hiddenAt&&Date.now()-hiddenAt>300000){
+   state.locked=true;state._unlockedAt=0;state._pinEntry="";render();
+  }
+  hiddenAt=0;
+ });
+ if(state.locked)render();
+})();
+</script>
+<style>
+.faceUnlockBtn{width:100%;margin:14px 0 4px;padding:15px;border-radius:16px;font-size:17px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:9px}
+.faceOrPin{text-align:center;opacity:.65;font-size:13px;margin:8px 0 2px}
+</style>
 
 <script>
 (function(){
