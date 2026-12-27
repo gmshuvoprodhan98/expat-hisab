@@ -1167,7 +1167,7 @@ function runReminders(){
  var openDebts=state.debts.filter(function(d){return !d.settled;});
  if(openDebts.length){
   var recv=0,pay=0;openDebts.forEach(function(d){if(d.kind==="receivable")recv+=Number(d.amount)||0;else pay+=Number(d.amount)||0;});
-  notifyPeriod("debts",weekKey(),t("app"),L("পাওনা-দেনা বাকি আছে 🩵 পাবেন ","Debts are still open 🩵 You will receive ")+fmtGrouped(open,"receivable")+L(", দেবেন ",", you owe ")+fmtGrouped(open,"payable")+L("। খোঁজ নিয়ে হিসাবটা মিলিয়ে রাখুন।",". Check in and settle the account."),"debts");}
+  notifyPeriod("debts",weekKey(),t("app"),L("পাওনা-দেনা বাকি আছে 🩵 পাবেন ","Debts are still open 🩵 You will receive ")+fmtGrouped(openDebts,"receivable")+L(", দেবেন ",", you owe ")+fmtGrouped(openDebts,"payable")+L("। খোঁজ নিয়ে হিসাবটা মিলিয়ে রাখুন।",". Check in and settle the account."),"debts");}
  /* সঞ্চয়ের লক্ষ্য: মাসে একবার অগ্রগতি */
  var openGoals=state.goals.filter(function(g){return (Number(g.target_amount)||0)>(Number(g.saved_amount)||0);});
  if(openGoals.length){var g=openGoals[0];var pct=g.target_amount?Math.min(100,Math.round((Number(g.saved_amount)||0)/Number(g.target_amount)*100)):0;
@@ -1974,8 +1974,10 @@ function addInst(){if(state.busy)return;
  .then(function(){clearFormDraft(["ititle","iamt"]);loadAll();}).catch(function(e){state.busy=false;showMsg(errText(e));});
 }
 function toggleInst(id,paid){
- if(state.busy)return;state.busy=true;render();
+ if(state.busy)return;
  var _inst=(state.inst||[]).filter(function(x){return String(x.id)===String(id);})[0];
+ if(typeof paid!=="boolean")paid=!(_inst&&_inst.paid);
+ state.busy=true;render();
  api("/rest/v1/rpc/set_instalment_paid",{method:"POST",body:{p_id:id,p_paid:paid,p_currency:rowCur(_inst)}})
  .then(function(){state.busy=false;loadAll();}).catch(function(e){state.busy=false;showMsg(errText(e));});
 }
@@ -1991,7 +1993,9 @@ function addDebt(){if(state.busy)return;
  .then(function(){clearFormDraft(["dname","damt","dnote"]);loadAll();}).catch(function(e){state.busy=false;if(isOfflineErr(e)){queueEntry("debt",dbody);clearFormDraft(["dname","damt","dnote"]);showMsg(L("অফলাইনে জমা হয়েছে — নেট এলেই সিঙ্ক হবে 🩵","Saved offline — will sync later"),"ok");}else showMsg(errText(e));});
 }
 function toggleDebt(id,settled){
- if(state.busy)return;state.busy=true;render();
+ if(state.busy)return;
+ if(typeof settled!=="boolean"){var _d=(state.debts||[]).filter(function(x){return String(x.id)===String(id);})[0];settled=!(_d&&_d.settled);}
+ state.busy=true;render();
  api("/rest/v1/debts?id=eq."+encodeURIComponent(id),{method:"PATCH",body:{settled:settled},headers:{"Prefer":"return=minimal"}})
  .then(function(){state.busy=false;loadAll();}).catch(function(e){state.busy=false;showMsg(errText(e));});
 }
@@ -2120,7 +2124,7 @@ function reportPdfData(){
      .concat(inst.length?[{l:L("মোট পরিশোধ হয়েছে","Total paid"),r:fmt(instPaid),tone:"pos",bold:true},
               {l:L("মোট বাকি আছে","Total still due"),r:fmt(instDue),tone:"neg",bold:true}]:[])},
   {heading:L("পাওনা-দেনা","Receivables & payables"),
-   total:L("পার্থক্য ","Net ")+netHtml,
+   total:L("পার্থক্য ","Net ")+fmt(recv-pay),
    empty:L("পাওনা-দেনা নেই","No debts"),
    rows:debts.map(function(d){
      return {l:d.name||"",sub:(d.kind==="receivable"?L("আমি পাবো","I will receive"):L("আমার থেকে পাবে","They will receive from me"))+
@@ -3084,7 +3088,7 @@ function supportKey(m){return m&&m.id?String(m.id):[m&&m.sender,m&&m.created_at,
 function mergeSupport(rows){
  var seen={},changed=false;
  state.support.forEach(function(m){seen[supportKey(m)]=true;});
- (rows||[]).forEach(function(m){
+ (Array.isArray(rows)?rows:[]).forEach(function(m){
    var k=supportKey(m);
    if(!seen[k]){seen[k]=true;state.support.push(m);changed=true;}
  });
@@ -3120,7 +3124,9 @@ function visibleChat(kind){
  if(kind!=="guest"){ /* drop the AI Suggestions thread: live chat only */
   var live=[],inAi=false;
   rows.forEach(function(m){
-   if(m.sender==="user"){inAi=String(m.message||"").indexOf(AI_MARK)===0;if(!inAi)live.push(m);}
+   if(m.sender==="user"){
+    if(String(m.message||"").indexOf(AI_MARK+AI_END)===0){inAi=false;return;} /* AI end: following replies are live again */
+    inAi=String(m.message||"").indexOf(AI_MARK)===0;if(!inAi)live.push(m);}
    else if(!inAi)live.push(m);
   });
   rows=live;
@@ -3253,14 +3259,14 @@ function refreshChatBox(){
 var supportPollTimer=null,supportPollBusy=false;
 function fetchSupport(){
  retryEndChat("user",false);
- if(supportPollBusy||(state.tab!=="profile"&&state.screen!=="ai")||!getSess()||document.hidden)return;
+ if(supportPollBusy||(state.tab!=="profile"&&state.screen!=="ai"&&state.screen!=="livechat")||!getSess()||document.hidden)return;
  supportPollBusy=true;
  api("/rest/v1/support_messages?select=*&order=created_at.desc&limit=200")
  .then(function(r){
    var wasMissing=state.supportMissing;
    state.supportMissing=false;
    var changed=mergeSupport((r||[]).slice().reverse());
-   if(state.tab!=="profile"&&state.screen!=="ai")return;
+   if(state.tab!=="profile"&&state.screen!=="ai"&&state.screen!=="livechat")return;
    if(wasMissing)render();
    else if(changed){refreshChatBox();refreshAiBox();}
  })
@@ -3275,6 +3281,7 @@ function startSupportPolling(){
 function stopSupportPolling(){
  if(supportPollTimer){clearInterval(supportPollTimer);supportPollTimer=null;}
 }
+var chatGen={user:0,guest:0,ai:0};
 var chatSending={user:false,guest:false};
 function sendSupport(){
  if(chatSending.user&&Date.now()-(chatSending.userAt||0)<25000)return;
@@ -3329,7 +3336,7 @@ function guestApi(path,opts){
 function mergeGuestSupport(rows){
  var seen={},changed=false;
  state.guestSupport.forEach(function(m){seen[supportKey(m)]=true;});
- (rows||[]).forEach(function(m){
+ (Array.isArray(rows)?rows:[]).forEach(function(m){
    var k=supportKey(m);
    if(!seen[k]){seen[k]=true;state.guestSupport.push(m);changed=true;}
  });
@@ -3460,7 +3467,7 @@ function summaryHtml(){
  h+=Object.keys(byCat).length?Object.keys(byCat).sort(function(a,b){return byCat[b]-byCat[a];}).map(function(k){
    return '<div style="margin:12px 0"><div class="item" style="border:none;padding:0"><span>'+esc(catName(k))+'</span><b class="amt">'+fmt(byCat[k])+'</b></div><div class="bar"><i style="width:'+(max?Math.round(byCat[k]/max*100):0)+'%"></i></div></div>';
  }).join(""):'<p class="empty">'+t("empty")+"</p>";
- h+='<div class="shareRow"><button onclick="shareReportPdf()">'+icon("chart")+L("রিপোর্ট শেয়ার করো","Share report")+'</button><button class="ghost" onclick="inviteFriends()">'+icon("share")+L("বন্ধুকে পাঠাও","Invite")+"</button></div>";
+ h+='<div class="shareRow"><button onclick="shareReportPdf()">'+icon("chart")+L("PDF রিপোর্ট শেয়ার করো","Share PDF report")+'</button><button class="ghost" onclick="inviteFriends()">'+icon("share")+L("বন্ধুকে পাঠাও","Invite")+"</button></div>";
  return h;
 }
 
@@ -3835,7 +3842,7 @@ function autoScan(force){
  var pending=autoCandidates().filter(function(x){return !autoIsDup(x,reg);});
  if(!pending.length)return;
  autoBusy=true;
- var chain=Promise.resolve(),added=[];
+ var chain=Promise.resolve(),added=[],autoFailed=0;
  pending.forEach(function(x){
   chain=chain.then(function(){
    if(gen!==sessionGen||uid!==curUid()||!autoOn())return;
@@ -4189,7 +4196,7 @@ function remitCountryOptions(sel){
 function fmtCur(cur,n){return cur+" "+Number(n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
 function rowCur(r){return (r&&r.currency)||curCode();}
 function fmtRow(r){return fmtCur(rowCur(r),r?r.amount:0);}
-function fmtGrouped(rows,kind){var m={};(rows||[]).forEach(function(r){if(kind&&r.kind!==kind)return;var c=rowCur(r);m[c]=(m[c]||0)+(Number(r.amount)||0);});var ks=Object.keys(m);return ks.length?ks.map(function(c){return fmtCur(c,m[c]);}).join("<br>"):fmt(0);}
+function fmtGrouped(rows,kind){var m={};(Array.isArray(rows)?rows:[]).forEach(function(r){if(kind&&r.kind!==kind)return;var c=rowCur(r);m[c]=(m[c]||0)+(Number(r.amount)||0);});var ks=Object.keys(m);return ks.length?ks.map(function(c){return fmtCur(c,m[c]);}).join("<br>"):fmt(0);}
 function remitPair(fromIso,toIso){return remitCur(fromIso)+">"+remitCur(toIso);}
 function remitRateCache(pair){
  try{var c=JSON.parse(localStorage.getItem("eh_fx_cache")||"{}");return c[pair]||null;}catch(e){return null;}
@@ -4991,6 +4998,15 @@ function exportCsv(){
  var csv="\ufeff"+rows.map(function(r){return r.map(csvCell).join(",");}).join("\r\n");
  var name="ExpatHisab-"+today()+".csv";
  if(window.AndroidBridge&&AndroidBridge.shareTextFile){try{AndroidBridge.shareTextFile(name,csv,"text/csv");showMsg(L("CSV তৈরি — শেয়ার/সেভ করো 🩵","CSV ready — share or save it 🩵"),"ok");return;}catch(e){}}
+ try{
+  var blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
+  var file=null;try{file=new File([blob],name,{type:"text/csv"});}catch(e){}
+  if(file&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:name}).catch(function(){});return;}
+  var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){try{URL.revokeObjectURL(a.href);}catch(e){}},4000);
+  showMsg(L("CSV ডাউনলোড হচ্ছে 🩵","CSV downloading 🩵"),"ok");return;
+ }catch(e){}
  shareText(name,csv);
 }
 function deleteAccount(){
@@ -5318,7 +5334,7 @@ function viewFamilySummary(){var el=document.getElementById("famCode");var code=
  if(!code){showMsg(L("কোডটা বসাও।","Enter the code."));return;}
  state.busy=true;render();
  api("/rest/v1/rpc/get_family_summary",{method:"POST",body:{p_code:code}})
- .then(function(r){state.busy=false;state.familySummary=(r&&r[0])||r||null;
+ .then(function(r){state.busy=false;state.familySummary=Array.isArray(r)?(r[0]||null):(r||null);
   if(!state.familySummary)showMsg(L("কোডটা ঠিক নেই বা বন্ধ করা হয়েছে।","Code is invalid or revoked."));render();})
  .catch(function(e){state.busy=false;if(isTableMissing(e)||e.status===404)showMsg(L("পরিবার শেয়ার সেটআপ চলছে, শীঘ্রই চালু হবে।","Family sharing setup is in progress."));else showMsg(errText(e));});}
 
