@@ -338,7 +338,7 @@ nav button.on .navIc{background:var(--accentSoft)}
 .permPrivacy span{font-size:13px;line-height:1.6;color:var(--muted)}
 .permGranted{display:inline-flex;align-items:center;gap:7px;background:var(--accentSoft);color:var(--green2);font-weight:750;font-size:13.5px;padding:8px 16px;border-radius:999px;margin-top:22px}
 :root[data-theme="dark"] .permGranted{color:var(--green)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){.permGranted{color:var(--green)}}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .permGranted{color:var(--green)}}
 .permGranted .ic{width:16px;height:16px}
 .permActions{padding-top:18px}
 .permActions button{margin-top:0;padding:16px;border-radius:999px;font-size:16.5px}
@@ -353,7 +353,7 @@ nav button.on .navIc{background:var(--accentSoft)}
 .permRow .pt small{color:var(--muted);font-size:12.5px;line-height:1.5;display:block;margin-top:1px}
 .permOk{color:var(--green2);font-weight:800;flex:none;display:inline-flex;align-items:center;gap:5px;background:var(--accentSoft);padding:6px 12px;border-radius:999px;font-size:12.5px}
 :root[data-theme="dark"] .permOk{color:var(--green)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){.permOk{color:var(--green)}}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .permOk{color:var(--green)}}
 .permOk .ic{width:14px;height:14px}
 .switch{flex:none;width:52px;height:30px;border-radius:999px;background:var(--line);position:relative;padding:0;box-shadow:none}
 .switch i{position:absolute;top:3px;inset-inline-start:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .2s}
@@ -687,6 +687,26 @@ nav button.on .navIc{background:var(--accentSoft)}
 .aiInsight svg{width:19px;height:19px;flex:none;color:var(--accent);margin-top:2px}
 .aiChips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
 .aiChip{width:auto;margin:0;padding:8px 13px;border-radius:99px;background:var(--surface2);color:var(--text);box-shadow:none;font-size:.9em}
+</style>
+<style id="iosFix">
+button{-webkit-appearance:none;appearance:none}
+.homeHead{display:flex!important;align-items:center;justify-content:space-between;gap:8px}
+.homeHeadLeft{display:flex!important;align-items:center;gap:7px;min-width:0;flex:1 1 auto}
+.homeHeadRight{display:flex!important;align-items:center;gap:6px;flex:none}
+.homeHead .avatarRing{width:54px!important;height:54px!important;flex:0 0 54px!important;margin:0!important;padding:2.5px!important;border-radius:50%!important}
+.homeHead .headBtn{width:38px!important;height:38px!important;flex:0 0 38px!important;margin:0!important;padding:0!important;border-radius:50%!important;background:var(--card)!important;color:var(--text)!important;display:flex;align-items:center;justify-content:center}
+.heroTop{display:flex!important;align-items:center;justify-content:space-between;gap:10px}
+.heroLbl{display:inline-flex!important;align-items:center;gap:7px}
+.eyeBtnX{width:30px!important;height:30px!important;flex:0 0 30px!important;margin:0!important;padding:0!important;display:inline-flex;align-items:center;justify-content:center}
+.feedSvc{display:block!important;width:100%;padding:0!important;text-align:start}
+.proPoster{display:block!important;overflow:hidden}
+.ppGrid{display:grid!important;grid-template-columns:1.62fr .92fr;gap:8px}
+.ppLeft,.ppPhoneWrap{display:block!important;min-width:0}
+.ppBrand,.ppStep,.ppPhHead,.ppRow,.ppIcons{display:flex!important}
+.ppBal,.ppChart,.ppPhone,.ppFoot,.ppTitle,.ppProb{display:block!important}
+.ppStep{border:1px solid #dcebe2}
+.ppPhoneWrap{padding-top:34px}
+@media(max-width:380px){.homeHead .avatarRing{width:48px!important;height:48px!important;flex-basis:48px!important}.homeHead .headBtn{width:35px!important;height:35px!important;flex-basis:35px!important}}
 </style>
 </head>
 <body>
