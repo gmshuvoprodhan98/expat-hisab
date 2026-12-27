@@ -1148,7 +1148,7 @@ function runReminders(){
  var soon=state.inst.filter(function(i){if(i.paid)return false;var d=Math.round((new Date(i.due_date)-new Date(today()))/86400000);return d<=1;});
  if(soon.length){var d0=Math.round((new Date(soon[0].due_date)-new Date(today()))/86400000);
   var when=d0<0?L("মেয়াদ পেরিয়েছে","overdue"):d0===0?L("আজ","today"):L("আগামীকাল","tomorrow");
-  notifyOnce("inst",t("app"),L("কিস্তির সময় হয়েছে (","Instalment due (")+when+"): "+soon[0].title+" "+fmt(soon[0].amount),"inst");}
+  notifyOnce("inst",t("app"),L("কিস্তির সময় হয়েছে (","Instalment due (")+when+"): "+soon[0].title+" "+fmtRow(soon[0]),"inst");}
  /* বেতন */
  var sr=(typeof getSalaryRange==="function")?getSalaryRange():null;
  var salaryAdded=state.tx.some(function(x){return x.type==="income"&&x.category==="salary"&&String(x.date).slice(0,7)===m;});
@@ -1164,7 +1164,7 @@ function runReminders(){
  var openDebts=state.debts.filter(function(d){return !d.settled;});
  if(openDebts.length){
   var recv=0,pay=0;openDebts.forEach(function(d){if(d.kind==="receivable")recv+=Number(d.amount)||0;else pay+=Number(d.amount)||0;});
-  notifyPeriod("debts",weekKey(),t("app"),L("পাওনা-দেনা বাকি আছে 🩵 পাবেন ","Debts are still open 🩵 You will receive ")+fmt(recv)+L(", দেবেন ",", you owe ")+fmt(pay)+L("। খোঁজ নিয়ে হিসাবটা মিলিয়ে রাখুন।",". Check in and settle the account."),"debts");}
+  notifyPeriod("debts",weekKey(),t("app"),L("পাওনা-দেনা বাকি আছে 🩵 পাবেন ","Debts are still open 🩵 You will receive ")+fmtGrouped(open,"receivable")+L(", দেবেন ",", you owe ")+fmtGrouped(open,"payable")+L("। খোঁজ নিয়ে হিসাবটা মিলিয়ে রাখুন।",". Check in and settle the account."),"debts");}
  /* সঞ্চয়ের লক্ষ্য: মাসে একবার অগ্রগতি */
  var openGoals=state.goals.filter(function(g){return (Number(g.target_amount)||0)>(Number(g.saved_amount)||0);});
  if(openGoals.length){var g=openGoals[0];var pct=g.target_amount?Math.min(100,Math.round((Number(g.saved_amount)||0)/Number(g.target_amount)*100)):0;
@@ -1820,11 +1820,18 @@ function verifyGoogleLink(){
 function doLogout(){
  sessionGen++;
  stopSupportPolling();stopGuestPolling();
+ var uid=curUid();
  var finish=function(){
+  try{
+   var keys=[];for(var i=0;i<localStorage.length;i++)keys.push(localStorage.key(i));
+   keys.forEach(function(k){if(k&&(k===LS.cache||k===LS.pending||k===LS.verifier||k===LS.oauthPending||(uid!=="anon"&&k.slice(-(uid.length+1))==="_"+uid&&k.indexOf("eh_lock_")!==0)))localStorage.removeItem(k);});
+   var q=getAllQueue().filter(function(x){return !x||x.uid!==uid;});
+   if(q.length)localStorage.setItem(LS.queue,JSON.stringify(q));else localStorage.removeItem(LS.queue);
+  }catch(e){}
   setSess(null);
   state.tx=[];state.inst=[];state.debts=[];state.profile=null;state.profilePhoto=null;
   state.support=[];state.guestSupport=[];state.goals=[];state.messMembers=[];
-  state.messDeposits=[];state.messExpenses=[];state.msg="";state.screen=null;state.open={};
+  state.messDeposits=[];state.messExpenses=[];state.remit=[];state.budgets=[];state.recurring=[];state.familyShares=[];state.msg="";state.screen=null;state.open={};
   state.messMissing=false;state.goalsMissing=false;state.profileMissing=false;
   state.supportMissing=false;state.guestMissing=false;state.guestChat=false;state.guestDraft="";
   state.tab="home";state.authMode="login";state.regDraft={};state.regPhoto=null;state.regStep=1;
@@ -1965,7 +1972,8 @@ function addInst(){if(state.busy)return;
 }
 function toggleInst(id,paid){
  if(state.busy)return;state.busy=true;render();
- api("/rest/v1/rpc/set_instalment_paid",{method:"POST",body:{p_id:id,p_paid:paid,p_currency:curCode()}})
+ var _inst=(state.inst||[]).filter(function(x){return String(x.id)===String(id);})[0];
+ api("/rest/v1/rpc/set_instalment_paid",{method:"POST",body:{p_id:id,p_paid:paid,p_currency:rowCur(_inst)}})
  .then(function(){state.busy=false;loadAll();}).catch(function(e){state.busy=false;showMsg(errText(e));});
 }
 function addDebt(){if(state.busy)return;
@@ -2105,16 +2113,16 @@ function reportPdfData(){
      var overdue=!i.paid&&String(i.due_date)<today();
      return {l:i.title||"",sub:(i.provider||"")+" • "+L("শেষ তারিখ ","Due ")+i.due_date+" • "+
        (i.paid?L("পরিশোধ হয়েছে","Paid"):overdue?L("মেয়াদ পেরিয়েছে","Overdue"):L("বাকি আছে","Pending")),
-       r:fmt(i.amount),tone:i.paid?"pos":overdue?"neg":""};})
+       r:fmtRow(i),tone:i.paid?"pos":overdue?"neg":""};})
      .concat(inst.length?[{l:L("মোট পরিশোধ হয়েছে","Total paid"),r:fmt(instPaid),tone:"pos",bold:true},
               {l:L("মোট বাকি আছে","Total still due"),r:fmt(instDue),tone:"neg",bold:true}]:[])},
   {heading:L("পাওনা-দেনা","Receivables & payables"),
-   total:L("পার্থক্য ","Net ")+fmt(recv-pay),
+   total:L("পার্থক্য ","Net ")+netHtml,
    empty:L("পাওনা-দেনা নেই","No debts"),
    rows:debts.map(function(d){
      return {l:d.name||"",sub:(d.kind==="receivable"?L("আমি পাবো","I will receive"):L("আমার থেকে পাবে","They will receive from me"))+
        " • "+(d.date||"")+(d.note?" • "+d.note:""),
-       r:fmt(d.amount),tone:d.kind==="receivable"?"pos":"neg"};})
+       r:fmtRow(d),tone:d.kind==="receivable"?"pos":"neg"};})
      .concat(debts.length?[{l:L("মোট পাবো","Total to receive"),r:fmt(recv),tone:"pos",bold:true},
               {l:L("মোট দেবো","Total to pay"),r:fmt(pay),tone:"neg",bold:true}]:[])},
   {heading:L("সঞ্চয়ের লক্ষ্য","Savings goals"),total:"",
@@ -2630,7 +2638,7 @@ function aiSummary(){
  var top=Object.keys(byCat).sort(function(a,b){return byCat[b]-byCat[a];})[0];
  var due=state.inst.filter(function(i){return !i.paid;});
  var dueAmt=due.reduce(function(s2,i){return s2+(Number(i.amount)||0);},0);
- var recv=0,pay=0;state.debts.forEach(function(d){if(!d.settled){if(d.kind==="receivable")recv+=Number(d.amount)||0;else pay+=Number(d.amount)||0;}});
+ var open=state.debts.filter(function(d){return !d.settled;});var netMap={};open.forEach(function(d){var c=rowCur(d);netMap[c]=(netMap[c]||0)+((d.kind==="receivable"?1:-1)*(Number(d.amount)||0));});var netHtml=Object.keys(netMap).length?Object.keys(netMap).map(function(c){return fmtCur(c,netMap[c]);}).join("<br>"):fmt(0);
  return {tt:tt,byCat:byCat,top:top,topAmt:top?byCat[top]:0,week:week,due:due,dueAmt:dueAmt,recv:recv,pay:pay,
   saveRate:tt.mi>0?Math.round((tt.mi-tt.me)/tt.mi*100):null};
 }
@@ -2723,7 +2731,7 @@ function viewHome(){
  var pmi=0,pme=0;state.tx.forEach(function(x){if(String(x.date).slice(0,7)===pm){if(x.type==="income")pmi+=Number(x.amount)||0;else pme+=Number(x.amount)||0;}});
  function trend(cur,prev){if(!(prev>0))return "";var pc=Math.round((cur-prev)/prev*100);return (pc>=0?"▲ ":"▼ ")+Math.abs(pc)+"% "+L("গত মাসের তুলনায়","vs last month");}
  var net=tt.mi-tt.me;
- function amt(v){return hid?"••••••":fmt(v);}
+ function amt(v){return hid?"••••••":fmt(v);} function amtRow(r){return hid?"••••••":fmtRow(r);}
  h+=offlineCardHtml();h+='<div class="heroX">'+(isMuslim()?'<div class="heroPrayer"><span class="mosqueIc" aria-hidden="true">🕌</span><span>'+esc(L("আপনার নামাজের কথা মনে আছে তো?","Have you remembered your prayer?","کیا آپ کو اپنی نماز یاد ہے؟","क्या आपको अपनी नमाज़ याद है?"))+'</span></div>':"")+'<div class="heroTop"><span class="heroLbl">'+t("balance")+'<button class="eyeBtnX" aria-label="'+esc(L("ব্যালেন্স দেখাও/লুকাও","Show/hide balance"))+'" onclick="toggleHideBal()">'+icon(hid?"eyeOff":"eye")+'</button></span><span class="curPill"><i></i>'+curCode()+'</span></div>'
   +'<div class="heroAmt">'+(hid?"••••••":fmt(tt.balance).replace(curCode()+" ","<small>"+curCode()+"</small> "))+'</div>'
   +'<div class="heroNet">'+L("এই মাসে বাকি","Left this month")+': <b>'+(hid?"••••":(net<0?"−":"+")+fmt(Math.abs(net)))+'</b></div>'
@@ -2747,8 +2755,8 @@ function viewHome(){
    notifyOnce("salary",t("app"),salMsg,"salary");
  }
  if(soon.length){
-    sec.alerts+='<div class="card alertCard homeAlert"><h3>'+icon("bell")+' '+L("কিস্তির সময় হয়েছে","Instalment due")+"</h3>"+soon.map(function(i){var d=Math.round((new Date(i.due_date)-new Date(today()))/86400000);var when=d<0?L("মেয়াদ পেরিয়েছে","Overdue"):d===0?L("আজ","Today"):L("আগামীকাল","Tomorrow");return '<div class="item"><div><b>'+esc(i.title)+'</b><div class="muted">'+when+" • "+esc(i.due_date)+'</div></div><div class="amt">'+fmt(i.amount)+"</div></div>";}).join("")+"</div>";
-   notifyOnce("inst",t("app"),L("কিস্তির সময় হয়েছে: ","Instalment due: ")+soon[0].title+" "+fmt(soon[0].amount),"inst");
+    sec.alerts+='<div class="card alertCard homeAlert"><h3>'+icon("bell")+' '+L("কিস্তির সময় হয়েছে","Instalment due")+"</h3>"+soon.map(function(i){var d=Math.round((new Date(i.due_date)-new Date(today()))/86400000);var when=d<0?L("মেয়াদ পেরিয়েছে","Overdue"):d===0?L("আজ","Today"):L("আগামীকাল","Tomorrow");return '<div class="item"><div><b>'+esc(i.title)+'</b><div class="muted">'+when+" • "+esc(i.due_date)+'</div></div><div class="amt">'+fmtRow(i)+"</div></div>";}).join("")+"</div>";
+   notifyOnce("inst",t("app"),L("কিস্তির সময় হয়েছে: ","Instalment due: ")+soon[0].title+" "+fmtRow(soon[0]),"inst");
  }
  sec.alerts+=shareCardHtml();
  /* 7-day expense chart */
@@ -2781,7 +2789,7 @@ function viewHome(){
  if(due.length)sec.instalments='<div class="secHeadRow"><h2>'+t("inst")+" ("+due.length+')</h2><button class="seeAll" onclick="homeOpen(\'inst\')">'+L("সব দেখুন","See all")+' ›</button></div><div class="card recentCard">'
   +due.slice(0,3).map(function(i){return '<div class="txRow"><span class="txIc t-blue">'+icon("calendar")+'</span><div class="txMid"><b>'+esc(i.title)+'</b><small>'+esc(i.provider)+" • "+esc(i.due_date)+'</small></div><div class="txAmt">'+amt(i.amount)+'</div></div>';}).join("")+"</div>";
  sec.debts="";
- if(recv||pay)sec.debts='<div class="card"><h3 style="margin-top:2px">'+icon("users")+t("debts")+'</h3><div class="statRow"><div><small>'+t("totalRecv")+'</small><b class="pos">'+amt(recv)+'</b></div><div><small>'+t("totalPay")+'</small><b class="neg">'+amt(pay)+"</b></div></div></div>";
+ if(recv||pay)sec.debts='<div class="card"><h3 style="margin-top:2px">'+icon("users")+t("debts")+'</h3><div class="statRow"><div><small>'+t("totalRecv")+'</small><b class="pos">'+(hid?"••••••":fmtGrouped(state.debts.filter(function(d){return !d.settled;}),"receivable"))+'</b></div><div><small>'+t("totalPay")+'</small><b class="neg">'+(hid?"••••••":fmtGrouped(state.debts.filter(function(d){return !d.settled;}),"payable"))+"</b></div></div></div>";
  /* savings goal progress */
  sec.goals="";
  if(state.goals.length){var g=state.goals[0],pct=g.target_amount?Math.min(100,Math.round((Number(g.saved_amount)||0)/Number(g.target_amount)*100)):0;
@@ -4113,6 +4121,9 @@ function remitCountryOptions(sel){
  }).join("");
 }
 function fmtCur(cur,n){return cur+" "+Number(n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
+function rowCur(r){return (r&&r.currency)||curCode();}
+function fmtRow(r){return fmtCur(rowCur(r),r?r.amount:0);}
+function fmtGrouped(rows,kind){var m={};(rows||[]).forEach(function(r){if(kind&&r.kind!==kind)return;var c=rowCur(r);m[c]=(m[c]||0)+(Number(r.amount)||0);});var ks=Object.keys(m);return ks.length?ks.map(function(c){return fmtCur(c,m[c]);}).join("<br>"):fmt(0);}
 function remitPair(fromIso,toIso){return remitCur(fromIso)+">"+remitCur(toIso);}
 function remitRateCache(pair){
  try{var c=JSON.parse(localStorage.getItem("eh_fx_cache")||"{}");return c[pair]||null;}catch(e){return null;}
@@ -4318,7 +4329,7 @@ function remitBodyHtml(){
 }
 function instBodyHtml(){
  return suggHtml()+(state.inst.length?state.inst.map(function(i){
-   return '<div class="item"><div style="flex:1"><b>'+esc(i.title)+'</b><div class="muted">'+esc(i.provider)+" • "+esc(i.due_date)+" • "+(i.paid?t("paid"):t("unpaid"))+'</div></div><div class="amt">'+fmt(i.amount)+'</div><button class="small '+(i.paid?"ghost":"")+'" onclick="toggleInst(\''+jsq(i.id)+"',"+(!i.paid)+')">'+(i.paid?icon("undo"):icon("check"))+'</button><button class="iconbtn" aria-label="'+esc(L("মুছুন","Delete"))+'" onclick="delRow(null,\''+jsq(i.id)+'\',\'delete_instalment_with_expense\')">'+icon("trash")+"</button></div>";
+   return '<div class="item"><div style="flex:1"><b>'+esc(i.title)+'</b><div class="muted">'+esc(i.provider)+" • "+esc(i.due_date)+" • "+(i.paid?t("paid"):t("unpaid"))+'</div></div><div class="amt">'+fmtRow(i)+'</div><button class="small '+(i.paid?"ghost":"")+'" onclick="toggleInst(\''+jsq(i.id)+"',"+(!i.paid)+')">'+(i.paid?icon("undo"):icon("check"))+'</button><button class="iconbtn" aria-label="'+esc(L("মুছুন","Delete"))+'" onclick="delRow(null,\''+jsq(i.id)+'\',\'delete_instalment_with_expense\')">'+icon("trash")+"</button></div>";
  }).join(""):'<p class="empty">'+t("empty")+"</p>")+
  '<label>'+t("title")+'</label><input id="ititle"><div class="row"><div><label>'+t("amount")+'</label><input id="iamt" inputmode="decimal"></div><div><label>'+t("due")+'</label><input id="idate" type="date" value="'+today()+'"></div></div><label>'+t("provider")+'</label><input id="iprovider" value="Tabby"><button onclick="addInst()">'+icon("plus")+t("inst")+"</button>";
 }
@@ -4481,7 +4492,7 @@ function notifItems(){
   var when=d<0?L("মেয়াদ পেরিয়েছে","Overdue"):d===0?L("আজ","Today"):L("আগামীকাল","Tomorrow");
   items.push({id:"inst-"+i.id+"-"+i.due_date,kind:"inst",icon:"calendar",tint:"t-blue",
    title:L("কিস্তির সময় হয়েছে","Instalment due"),
-   body:(i.title||"")+" • "+fmt(i.amount)+" • "+when+" ("+i.due_date+")",
+   body:(i.title||"")+" • "+fmtRow(i)+" • "+when+" ("+i.due_date+")",
    ts:Date.parse(i.due_date+"T12:00:00")||Date.now(),when:when});
  });
  /* বেতনের সময় */
@@ -4767,16 +4778,34 @@ function delRecurring(id){delRow("recurring_expenses",id);}
 function processRecurring(){
  if(!getSess()||state._recBusy||!(state.recurring||[]).length)return;
  var month=today().slice(0,7),dayNow=Number(today().slice(8,10));
- var due=state.recurring.filter(function(r){return r.active&&Number(r.day_of_month)<=dayNow&&String(r.start_month||month)<=month&&r.last_generated_month!==month;});
- if(!due.length)return;state._recBusy=true;var created=0,chain=Promise.resolve();
- due.forEach(function(r){chain=chain.then(function(){
-  var marker="⟳ "+r.title+" ("+month+")";
+ function addMonths(m,n){var y=Number(m.slice(0,4)),mo=Number(m.slice(5,7))-1+n;return (y+Math.floor(mo/12))+"-"+String(((mo%12)+12)%12+1).padStart(2,"0");}
+ function monthsBetween(a,b){return (Number(b.slice(0,4))-Number(a.slice(0,4)))*12+(Number(b.slice(5,7))-Number(a.slice(5,7)));}
+ var jobs=[];
+ state.recurring.forEach(function(r){
+  if(!r.active)return;
+  var startM=String(r.start_month||month).slice(0,7);
+  var last=r.last_generated_month?String(r.last_generated_month).slice(0,7):null;
+  var from=last?addMonths(last,1):startM;
+  if(from<startM)from=startM;
+  /* Catch up missed months (cap 24 per run to avoid a huge burst). */
+  if(monthsBetween(from,month)>23)from=addMonths(month,-23);
+  for(var m=from;m<=month;m=addMonths(m,1)){
+   if(m===month&&Number(r.day_of_month)>dayNow)break;
+   jobs.push({r:r,month:m});
+  }
+ });
+ if(!jobs.length)return;state._recBusy=true;var created=0,chain=Promise.resolve(),latest={};
+ jobs.forEach(function(job){chain=chain.then(function(){
+  var r=job.r,m=job.month,marker="⟳ "+r.title+" ("+m+")";
   var exists=state.tx.some(function(x){return x.note===marker;});
-  var date=month+"-"+String(Math.min(Number(r.day_of_month)||1,28)).padStart(2,"0");
+  var date=m+"-"+String(Math.min(Number(r.day_of_month)||1,28)).padStart(2,"0");
   var p=exists?Promise.resolve():api("/rest/v1/transactions",{method:"POST",body:{type:"expense",amount:Number(r.amount)||0,currency:r.currency||curCode(),category:r.category,note:marker,date:date,client_id:uuid()},headers:{"Prefer":"return=minimal"}}).then(function(){created++;});
-  return p.then(function(){return api("/rest/v1/recurring_expenses?id=eq."+encodeURIComponent(r.id),{method:"PATCH",body:{last_generated_month:month},headers:{"Prefer":"return=minimal"}});});
+  return p.then(function(){latest[r.id]=m;});
  });});
- chain.then(function(){state._recBusy=false;if(created){showMsg(L("রিকারিং খরচ হিসাবে বসেছে: ","Recurring expense added: ")+created,"ok");loadAll();}})
+ chain.then(function(){
+  var patches=Object.keys(latest).map(function(id){return api("/rest/v1/recurring_expenses?id=eq."+encodeURIComponent(id),{method:"PATCH",body:{last_generated_month:latest[id]},headers:{"Prefer":"return=minimal"}});});
+  return Promise.all(patches);
+ }).then(function(){state._recBusy=false;if(created){showMsg(L("রিকারিং খরচ হিসাবে বসেছে: ","Recurring expense added: ")+created,"ok");loadAll();}})
  .catch(function(){state._recBusy=false;});
 }
 function editTx(id){var x=state.tx.filter(function(v){return String(v.id)===String(id);})[0];if(!x)return;
@@ -5024,7 +5053,7 @@ function servicePdfData(key){
    var overdue=!i.paid&&String(i.due_date)<today();
    return {l:i.title||"",sub:(i.provider||"")+" • "+L("শেষ তারিখ ","Due ")+i.due_date+" • "+
     (i.paid?L("পরিশোধ হয়েছে","Paid"):overdue?L("মেয়াদ পেরিয়েছে","Overdue"):L("বাকি আছে","Pending")),
-    r:fmt(i.amount),tone:i.paid?"pos":overdue?"neg":""};});
+    r:fmtRow(i),tone:i.paid?"pos":overdue?"neg":""};});
   return svcPdfBase(L("কিস্তির রিপোর্ট","Instalments Report"),L("বাকি ও পরিশোধের হিসাব","Due and paid accounts"),
    "ExpatHisab-Instalments-"+today()+".pdf",
    [{label:L("মোট বাকি","Total due"),value:fmt(due),tone:"neg"},
@@ -5038,7 +5067,7 @@ function servicePdfData(key){
    if(!d.settled){if(d.kind==="receivable")recv2+=Number(d.amount)||0;else pay2+=Number(d.amount)||0;}
    return {l:d.name||"",sub:(d.kind==="receivable"?L("আমি পাবো","I will receive"):L("আমার থেকে পাবে","They will receive from me"))+
     " • "+(d.date||"")+(d.note?" • "+d.note:"")+(d.settled?" • "+L("শেষ","Settled"):""),
-    r:fmt(d.amount),tone:d.kind==="receivable"?"pos":"neg"};});
+    r:fmtRow(d),tone:d.kind==="receivable"?"pos":"neg"};});
   return svcPdfBase(L("পাওনা-দেনার রিপোর্ট","Receivables & Payables Report"),L("নামসহ সম্পূর্ণ হিসাব","Complete named accounts"),
    "ExpatHisab-Debts-"+today()+".pdf",
    [{label:L("মোট পাবো","Total to receive"),value:fmt(recv2),tone:"pos"},
