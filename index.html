@@ -619,7 +619,7 @@ nav button.on .navIc{background:var(--accentSoft)}
 .pinDots.shake{animation:pinShake .4s}
 @keyframes pinShake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 .forgotPin{background:none;box-shadow:none;color:#3b82f6;font-size:15px;font-weight:600;width:auto;margin:6px 0 10px;padding:6px}
-.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 18px;width:100%;max-width:330px;margin-top:8px}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 18px;width:100%;max-width:330px;margin-top:8px}.bioFirstBtn{width:100%;display:flex;align-items:center;gap:14px;text-align:left;background:var(--green);color:#fff;border:0;border-radius:18px;padding:16px 18px;margin:18px 0 6px;cursor:pointer}.bioFirstBtn .ic{width:34px;height:34px;flex:none}.bioFirstBtn b{display:block;font-size:16.5px}.bioFirstBtn small{display:block;opacity:.88;font-size:12.5px;margin-top:2px}.faceOrPin{display:flex;align-items:center;gap:12px;margin:14px 0 2px;color:var(--muted);font-size:12.5px}.faceOrPin span{flex:1;height:1px;background:var(--muted);opacity:.35}.faceOrPin em{font-style:normal}
 .keyBtn{margin:0;padding:13px 0;background:none;box-shadow:none;color:var(--text);font-size:30px;font-weight:500;border-radius:50%;aspect-ratio:1.25}
 .keyBtn:active{background:var(--card2);transform:scale(.94)}
 .keyBtn .ic{width:30px;height:30px;color:#3b82f6}
@@ -2178,16 +2178,40 @@ window.onPdfResult=function(ok,detail){
    showMsg(L("PDF বানানো যায়নি 😔 আবার রিপোর্ট বাটনে চাপ দাও। বারবার হলে কাস্টমার সার্ভিসে জানাও।","Could not create the PDF 😔 Tap the report button again. If it keeps failing, contact customer service."));
  }
 };
-function shareReportPdf(){sharePdf(reportPdfData);}
-function shareMessReportPdf(){sharePdf(messReportPdfData);}
-function sharePdf(makeData){
+function shareReportPdf(){sharePdf(reportPdfData,{
+ service:L("হিসাব রিপোর্ট সেবা","Money Report service"),
+ purpose:L("আয়, খরচ, কিস্তি, পাওনা-দেনা, সঞ্চয় ও সব লেনদেনের সম্পূর্ণ হিসাব দেখা ও শেয়ার করা",
+           "Review and share the complete income, expense, instalment, debt, savings and transaction accounts")});}
+function shareMessReportPdf(){sharePdf(messReportPdfData,{
+ service:L("মিল/মেস সেবা","Meal / Mess service"),
+ purpose:L("সদস্যদের জমা, বাজার খরচ, মাথাপিছু ভাগ এবং বাকি/ফেরতের হিসাব দেখা ও শেয়ার করা",
+           "Review and share member deposits, bazaar costs, per-person shares and balances/refunds")});}
+function sharePdf(makeData,meta){
  if(pdfBusy){showMsg(L("PDF তৈরি হচ্ছে… একটু অপেক্ষা করো 🩵","Creating your PDF… please wait 🩵"),"ok");return;}
  if(!(window.AndroidBridge&&AndroidBridge.sharePdf)){
    showMsg(L("PDF তৈরি হচ্ছে… একটু অপেক্ষা করো 🩵","Creating your PDF… please wait 🩵"));
    return;
  }
  var json;
- try{json=JSON.stringify(makeData());}
+ try{
+  var d=makeData();meta=meta||{};
+  var subParts=String(d.subtitle||"").split(" • ").filter(Boolean);
+  d.service=meta.service||d.title||"Expat Hisab";
+  d.purpose=meta.purpose||L("হিসাব দেখা ও শেয়ার করা","Review and share accounts");
+  d.period=meta.period||subParts[0]||"";
+  d.account=profileName()||(subParts.length>2?subParts[1]:"")||"";
+  try{d.generated=new Intl.DateTimeFormat(lang+"-u-ca-gregory",
+    {day:"numeric",month:"long",year:"numeric",hour:"numeric",minute:"2-digit"}).format(new Date());}
+  catch(e){d.generated=today();}
+  d.photo=state.profilePhoto||(state.profile&&state.profile.photo_data)||providerInfo().photo||"";
+  d.labels={account:L("হিসাবের নাম","Account"),service:L("সেবা","Service"),
+   period:L("সময়কাল","Period"),generated:L("তৈরি হয়েছে","Generated"),
+   purpose:L("উদ্দেশ্য","Purpose"),file:L("রিপোর্ট ফাইল","Report file"),
+   details:L("রিপোর্টের বিবরণ","Report details"),summary:L("সারাংশ","Summary"),
+   end:L("রিপোর্ট শেষ","End of report"),
+   slogan:L("নিজের হিসাব নিজের হাতে","Your money, in your own hands")};
+  json=JSON.stringify(d);
+ }
  catch(e){
    showMsg(L("রিপোর্টের তথ্য সাজানো যায়নি 😔 অ্যাপটা বন্ধ করে আবার খুলে চেষ্টা করো।","Could not prepare the report data 😔 Close and reopen the app, then try again."));
    return;
@@ -4534,7 +4558,7 @@ function viewNotifications(){
 }
 
 /* ---- অ্যাপ আপডেট: Supabase app_updates টেবিল থেকে সর্বশেষ ভার্সন দেখে ---- */
-var APP_VERSION_CODE_FALLBACK=71, APP_VERSION_NAME_FALLBACK="9.6";
+var APP_VERSION_CODE_FALLBACK=72, APP_VERSION_NAME_FALLBACK="9.7";
 var updateInfo=null, updateDismissed=false, updateLastCheck=0, updateChecking=false;
 function appVersionCode(){try{if(window.AndroidBridge&&AndroidBridge.getVersionCode){var v=AndroidBridge.getVersionCode();if(v>0)return v;}}catch(e){}return APP_VERSION_CODE_FALLBACK;}
 function appVersionName(){try{if(window.AndroidBridge&&AndroidBridge.getVersionName){var v=AndroidBridge.getVersionName();if(v)return v;}}catch(e){}return APP_VERSION_NAME_FALLBACK;}
@@ -4792,12 +4816,18 @@ function lockOverlayHtml(){var c=lockCfg()||{};var name=profileName()||"Expat Hi
  var entry=state._pinEntry||"";var dotsN=c.pinLen||Math.max(4,entry.length);var dots="";
  for(var i=0;i<dotsN;i++)dots+='<i class="'+(i<entry.length?"on":"")+'"></i>';
  var keys="";["1","2","3","4","5","6","7","8","9"].forEach(function(d){keys+='<button class="keyBtn" onclick="pinKey(\''+d+'\')">'+d+"</button>";});
- keys+='<button class="keyBtn" aria-label="fingerprint" onclick="unlockBiometric()">'+icon("finger")+"</button>";
+ keys+='<span class="keyBtn" aria-hidden="true" style="visibility:hidden"></span>';
  keys+='<button class="keyBtn" onclick="pinKey(\'0\')">0</button>';
  keys+='<button class="keyBtn" aria-label="delete" onclick="pinDel()">'+icon("backspace")+"</button>";
  return '<div class="lockOverlay"><div class="lockWrap">'+
   (photo?'<img class="lockAvatar" src="'+esc(photo)+'" alt="">':'<div class="lockInitial">'+esc(name.trim().charAt(0).toUpperCase())+"</div>")+
   '<div class="lockWelcome">'+L("আবার স্বাগতম","Welcome Back")+'</div><div class="lockName">'+esc(name)+"</div>"+
+  (biometricOk()&&c.biometric
+    ?'<button class="bioFirstBtn" onclick="unlockBiometric()">'+icon("finger")+
+     '<span><b>'+L("ফেস / ফিঙ্গারপ্রিন্ট দিয়ে খোলো","Unlock with face / fingerprint")+'</b>'+
+     '<small>'+L("মুখ বা আঙুল দেখালেই খুলবে","Look or touch to unlock")+'</small></span></button>'+
+     '<div class="faceOrPin"><span></span><em>'+L("অথবা PIN দাও","or enter PIN")+'</em><span></span></div>'
+    :"")+
   '<div class="pinDots'+(state._pinShake?" shake":"")+'">'+dots+"</div>"+msgHtml()+
   '<button class="forgotPin" onclick="showMsg(L(\'PIN ভুলে গেলে লগআউট করে আবার লগইন করো, অথবা কাস্টমার সার্ভিসে জানাও।\',\'Forgot PIN? Log out and log in again, or contact customer service.\'))">'+L("MPIN ভুলে গেছো?","Forgot MPIN?")+"</button>"+
   '<div class="keypad">'+keys+"</div></div></div>";}
@@ -5296,6 +5326,9 @@ setTimeout(function(){checkForUpdate(false);fetchPromos(false);},__ptrReloaded?5
   var h=_origLockOverlay();var c=lockCfg()||{};
   /* Drop the small fingerprint key from the keypad: Face ID is the hero. */
   h=h.replace(/<button class="keyBtn" aria-label="fingerprint"[^>]*>[\s\S]*?<\/button>/,'<span aria-hidden="true"></span>');
+  /* Android source now has its own biometric-first card; drop it on web,
+     the Face ID hero below replaces it (no double card). */
+  h=h.replace(/<button class="bioFirstBtn"[\s\S]*?<\/button><div class="faceOrPin">[\s\S]*?<\/div>/,'');
   h=h.replace('<div class="lockWrap">','<div class="lockWrap hasFace">');
   var hero;
   if(c.faceCredId&&c.biometric){
