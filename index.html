@@ -2684,7 +2684,7 @@ function aiVisibleRows(){
  var rows=(state.support||[]).slice().sort(function(a,b){return String(a.created_at||"").localeCompare(String(b.created_at||""));});
  var out=[],inAi=false;
  rows.forEach(function(m){
-  if(cutoffMs&&chatTs(m)&&chatTs(m)<=cutoffMs){if(m.sender==="user")inAi=String(m.message||"").indexOf(AI_MARK)===0;return;}
+  if(cutoffMs&&chatTs(m)&&chatTs(m)<=cutoffMs&&String(m.id||"").indexOf("local-")!==0){if(m.sender==="user")inAi=String(m.message||"").indexOf(AI_MARK)===0;return;}
   if(m.sender==="user"){inAi=String(m.message||"").indexOf(AI_MARK)===0;
    if(inAi&&String(m.message).slice(AI_MARK.length).indexOf(AI_END)===0){out=[];inAi=false;return;}
    if(inAi&&!(m.id&&cutoffIds[String(m.id)]))
@@ -2717,26 +2717,30 @@ function aiChatHtml(){
 function refreshAiBox(){var b=document.getElementById("aiChatBox");if(!b)return;b.innerHTML=aiChatHtml();b.scrollTop=b.scrollHeight;}
 var aiSending=false;
 function sendAi(preset){
- if(aiSending||state._ending==="ai")return;
+ if(aiSending&&Date.now()-(window._aiSendingAt||0)<25000)return;
  var el=document.getElementById("aiInput");
  var text=String(preset||(el?el.value:"")).trim().slice(0,1000);if(!text)return;
  if(el)el.value="";clearFormDraft(["aiInput"]);
  state.aiLocal=state.aiLocal||[];
  state.aiLocal.push(aiLocalAnswer(text));
  refreshAiBox();
- aiSending=true;
+ aiSending=true;window._aiSendingAt=Date.now();
  var a=aiSummary();
  var ctx="\n[Data summary for Shuvo: month income "+fmt(a.tt.mi)+", expense "+fmt(a.tt.me)+", balance "+fmt(a.tt.balance)+(a.top?", top category "+catName(a.top)+" "+fmt(a.topAmt):"")+", instalments due "+a.due.length+" ("+fmt(a.dueAmt)+"), receivable "+fmt(a.recv)+", payable "+fmt(a.pay)+"]";
- api("/rest/v1/support_messages",{method:"POST",body:{sender:"user",message:AI_MARK+text+ctx},headers:{"Prefer":"return=representation"}})
- .then(function(r){if(r&&r[0])mergeSupport([r[0]]);refreshAiBox();})
- .catch(function(e){state.msg="";refreshAiBox();})
+ var aiLocalId="local-ai-"+Date.now();
+ mergeSupport([{id:aiLocalId,sender:"user",message:AI_MARK+text,created_at:new Date().toISOString()}]);refreshAiBox();
+ var aiAttempt=function(n){return api("/rest/v1/support_messages",{method:"POST",body:{sender:"user",message:AI_MARK+text+ctx},headers:{"Prefer":"return=representation"}})
+  .catch(function(e){if(n<1)return new Promise(function(r){setTimeout(r,1200);}).then(function(){return aiAttempt(n+1);});throw e;});};
+ aiAttempt(0)
+ .then(function(r){state.support=state.support.filter(function(m){return m.id!==aiLocalId;});if(r&&r[0])mergeSupport([r[0]]);refreshAiBox();})
+ .catch(function(e){state.msg=L("মেসেজ যায়নি — ইন্টারনেট দেখে আবার পাঠাও।","Message not sent — check internet and send again.");state.msgType="err";refreshAiBox();})
  .then(function(){aiSending=false;});
 }
 function aiBodyHtml(){
  var chips=[L("কীভাবে সঞ্চয় বাড়াবো?","How can I save more?"),L("খরচ কোথায় কমাবো?","Where should I cut spending?"),L("কিস্তি নিয়ে সাজেশন দাও","Advice on my instalments"),L("বাজেট কেমন হওয়া উচিত?","What budget should I set?")];
  return '<div class="chatBox" id="aiChatBox">'+aiChatHtml()+'</div>'+
  '<div class="aiChips">'+chips.map(function(c){return '<button type="button" class="aiChip" onclick="sendAi(\''+jsq(c)+'\')">'+esc(c)+'</button>';}).join("")+'</div>'+
- '<div class="chatActions"><button type="button" class="ghost" onclick="copyAiSuggestions()">'+esc(L("সাজেশন কপি করো","Copy suggestions"))+'</button><button type="button" class="ghost" onclick="endAiChat()">'+esc(L("কথা শেষ করুন","End chat"))+'</button></div>'+
+ '<div class="chatActions"><button type="button" class="ghost" onclick="endAiChat()">'+esc(L("কথা শেষ করুন","End chat"))+'</button></div>'+
  '<div class="chatRow"><textarea id="aiInput" rows="2" placeholder="'+esc(L("সাজেশন চাও — যেমন: এই মাসে কত বাঁচাতে পারবো?","Ask for a suggestion…"))+'"></textarea><button onclick="sendAi()">'+esc(t("send"))+'</button></div>'+
  '<p class="muted center" style="margin-top:10px">'+L("সাজেশন তোমার নিজের হিসাব থেকেই তৈরি হয়।","Suggestions are made from your own records.")+'</p>';
 }
@@ -3125,7 +3129,7 @@ function visibleChat(kind){
  for(var i=0;i<rows.length;i++){
   var m=rows[i];
   if(m.id&&cutoffIds[String(m.id)])continue;
-  if(cutoffMs&&chatTs(m)&&chatTs(m)<=cutoffMs)continue;
+  if(cutoffMs&&chatTs(m)&&chatTs(m)<=cutoffMs&&String(m.id||"").indexOf("local-")!==0)continue;
   if(m.message===CHAT_END_USER){out=[];seenUser=false;continue;}
   if(m.sender==="support"&&m.message===CHAT_END){out=[];seenUser=false;continue;} /* auto-delete ended conversation */
   if(m.sender==="support"&&m.message===CHAT_THANKS&&!seenUser)continue;
@@ -3152,7 +3156,7 @@ function chatControlsHtml(kind){
  var topics=[L("লগইন সমস্যা","Login problem"),L("কিস্তি কিভাবে যোগ করবো?","How do I add an instalment?"),L("PDF রিপোর্ট কিভাবে পাবো?","How do I get a PDF report?"),L("অ্যাকাউন্ট নিয়ে সাহায্য","Account help")];
  return '<div class="aiChips">'+topics.map(function(c){return '<button type="button" class="aiChip" onclick="sendSupportTopic(\''+kind+'\',\''+jsq(c)+'\')">'+esc(c)+"</button>";}).join("")+"</div>"+
   '<div class="chatRow"><textarea id="'+inputId+'" rows="2" placeholder="'+esc(t("chatPh"))+'">'+draft+'</textarea><button onclick="'+sendFn+'">'+esc(t("send"))+"</button></div>"+
-  '<div class="chatActions"><button class="ghost" onclick="copyChatTranscript(\''+kind+'\')">'+esc(L("কথা কপি করো","Copy conversation"))+'</button><button class="ghost" onclick="endChat(\''+kind+'\')">'+esc(L("কথা শেষ করুন","End chat"))+"</button></div>";
+  '<div class="chatActions"><button class="ghost" onclick="endChat(\''+kind+'\')">'+esc(L("কথা শেষ করুন","End chat"))+"</button></div>";
 }
 function sendSupportTopic(kind,text){
  var el=document.getElementById(kind==="guest"?"guestChatInput":"chatInput");
@@ -3202,7 +3206,7 @@ function clearChatThread(kind){
  if(kind==="ai"){
   var aiIds=aiVisibleRows().map(function(m){return m.id;});
   var allIds=(state.support||[]).map(function(m){return String(m.id||"");}).filter(Boolean);
-  try{localStorage.setItem(aiMetaKey(),JSON.stringify({cutoffIds:allIds,cutoffMs:Date.now()}));}catch(e){}
+  try{localStorage.setItem(aiMetaKey(),JSON.stringify({cutoffIds:allIds,cutoffMs:0}));}catch(e){}
   state.aiLocal=[];
   postEndMarker("ai"); /* send end message first, then delete all old */
   deleteChatRows("user",aiIds);
@@ -3210,7 +3214,7 @@ function clearChatThread(kind){
   return;
  }
  var rows=visibleChat(kind),ids=rows.map(function(m){return m.id;});
- var all=chatList(kind),cutoffMs=Date.now();
+ var all=chatList(kind),cutoffMs=0;
  all.forEach(function(m){var t=chatTs(m);if(t>cutoffMs)cutoffMs=t;});
  chatGen[kind]++;
  setChatMeta(kind,{cutoff:new Date(cutoffMs).toISOString(),cutoffMs:cutoffMs,
@@ -3229,7 +3233,7 @@ function retryEndChat(kind,force){} /* legacy: end is local+silent now */
 function newChat(kind){
  chatGen[kind]++;
  var rows=chatList(kind);
- var cutoffMs=Date.now();
+ var cutoffMs=0;
  rows.forEach(function(m){var t=chatTs(m);if(t>cutoffMs)cutoffMs=t;});
  setChatMeta(kind,{cutoff:new Date(cutoffMs).toISOString(),cutoffMs:cutoffMs,
    cutoffIds:rows.map(function(m){return String(m.id||"");}).filter(Boolean),
@@ -3273,27 +3277,33 @@ function stopSupportPolling(){
 }
 var chatSending={user:false,guest:false};
 function sendSupport(){
- if(state._ending||chatSending.user)return;
+ if(chatSending.user&&Date.now()-(chatSending.userAt||0)<25000)return;
  var el=document.getElementById("chatInput");
  if(!el)return;
  var text=el.value.trim().slice(0,2000);if(!text)return;
  state.supportMissing=false;
  el.value="";clearFormDraft(["chatInput"]);
- chatSending.user=true;
- var gen=chatGen.user,reply=autoReply(text),userPosted=false;
- api("/rest/v1/support_messages",{method:"POST",body:{sender:"user",message:text},headers:{"Prefer":"return=representation"}})
+ chatSending.user=true;chatSending.userAt=Date.now();
+ var gen=chatGen.user,reply=autoReply(text);
+ var localId="local-user-"+Date.now();
+ mergeSupport([{id:localId,sender:"user",message:text,created_at:new Date().toISOString()}]);
+ refreshChatBox();scrollChat();
+ var attempt=function(n){
+  return api("/rest/v1/support_messages",{method:"POST",body:{sender:"user",message:text},headers:{"Prefer":"return=representation"}})
+  .catch(function(e){if(n<1)return new Promise(function(r){setTimeout(r,1200);}).then(function(){return attempt(n+1);});throw e;});
+ };
+ attempt(0)
  .then(function(r){
-   userPosted=true;
-   if(r&&r[0])mergeSupport([r[0]]);
+   state.support=state.support.filter(function(m){return m.id!==localId;});
+   if(r&&r[0])mergeSupport([r[0]]);else mergeSupport([{id:localId,sender:"user",message:text,created_at:new Date().toISOString()}]);
+   if(gen===chatGen.user)mergeSupport([{id:"local-auto-"+Date.now(),sender:"support",message:reply,created_at:new Date().toISOString()}]);
    refreshChatBox();scrollChat();
-   if(gen!==chatGen.user||chatEnded("user"))return null;
-   mergeSupport([{id:"local-auto-"+Date.now(),sender:"support",message:reply,created_at:new Date().toISOString()}]);
-   refreshChatBox();scrollChat();return null;
  })
- .then(function(){refreshChatBox();scrollChat();})
  .catch(function(e){
-   if(!userPosted){var inp=document.getElementById("chatInput");if(inp)inp.value=text;formDrafts.chatInput=text;}
-   state.msg="";refreshChatBox();
+   /* keep the bubble visible and restore text so user can tap send again */
+   var inp=document.getElementById("chatInput");if(inp&&!inp.value)inp.value=text;formDrafts.chatInput=text;
+   state.msg=L("মেসেজ যায়নি — ইন্টারনেট দেখে আবার পাঠাও।","Message not sent — check internet and send again.");state.msgType="err";
+   refreshChatBox();scrollChat();
  })
  .then(function(){chatSending.user=false;});
 }
@@ -3373,27 +3383,32 @@ function toggleGuestChat(){
  if(state.guestChat)scrollGuestChat();
 }
 function sendGuestSupport(){
- if(state._ending||chatSending.guest)return;
+ if(chatSending.guest&&Date.now()-(chatSending.guestAt||0)<25000)return;
  var el=document.getElementById("guestChatInput");
  if(!el)return;
  var text=el.value.trim().slice(0,2000);if(!text)return;
  state.guestMissing=false;
  el.value="";state.guestDraft="";clearFormDraft(["guestChatInput"]);
- chatSending.guest=true;
- var gen=chatGen.guest,reply=autoReply(text),gid=getGuestId(),userPosted=false;
- guestApi("/rest/v1/support_messages",{method:"POST",body:{guest_id:gid,user_id:null,sender:"user",message:text},headers:{"Prefer":"return=representation"}})
+ chatSending.guest=true;chatSending.guestAt=Date.now();
+ var gen=chatGen.guest,reply=autoReply(text),gid=getGuestId();
+ var localId="local-guest-"+Date.now();
+ mergeGuestSupport([{id:localId,sender:"user",message:text,created_at:new Date().toISOString()}]);
+ refreshGuestChatBox();scrollGuestChat();
+ var attempt=function(n){
+  return guestApi("/rest/v1/support_messages",{method:"POST",body:{guest_id:gid,user_id:null,sender:"user",message:text},headers:{"Prefer":"return=representation"}})
+  .catch(function(e){if(n<1)return new Promise(function(r){setTimeout(r,1200);}).then(function(){return attempt(n+1);});throw e;});
+ };
+ attempt(0)
  .then(function(r){
-   userPosted=true;
-   if(r&&r[0])mergeGuestSupport([r[0]]);
+   state.guestSupport=state.guestSupport.filter(function(m){return m.id!==localId;});
+   if(r&&r[0])mergeGuestSupport([r[0]]);else mergeGuestSupport([{id:localId,sender:"user",message:text,created_at:new Date().toISOString()}]);
+   if(gen===chatGen.guest)mergeGuestSupport([{id:"local-auto-"+Date.now(),sender:"support",message:reply,created_at:new Date().toISOString()}]);
    refreshGuestChatBox();scrollGuestChat();
-   if(gen!==chatGen.guest||chatEnded("guest"))return null;
-   mergeGuestSupport([{id:"local-auto-"+Date.now(),sender:"support",message:reply,created_at:new Date().toISOString()}]);
-   refreshGuestChatBox();scrollGuestChat();return null;
  })
- .then(function(){refreshGuestChatBox();scrollGuestChat();})
  .catch(function(e){
-   if(!userPosted){state.guestDraft=text;formDrafts.guestChatInput=text;}
-   state.msg="";refreshGuestChatBox();
+   state.guestDraft=text;formDrafts.guestChatInput=text;
+   state.msg=L("মেসেজ যায়নি — ইন্টারনেট দেখে আবার পাঠাও।","Message not sent — check internet and send again.");state.msgType="err";
+   refreshGuestChatBox();scrollGuestChat();
  })
  .then(function(){chatSending.guest=false;});
 }
