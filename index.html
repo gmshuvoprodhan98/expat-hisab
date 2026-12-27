@@ -1083,9 +1083,10 @@ function syncQueue(){
  if(syncBusy||!navigator.onLine||!getSess())return Promise.resolve(0);
  var snapshot=getQueue();if(!snapshot.length)return Promise.resolve(0);
  syncBusy=true;var done=0,chain=Promise.resolve(),stopped=false;
+ var syncUid=curUid();
  snapshot.forEach(function(item){
   chain=chain.then(function(){
-   if(stopped)return;
+   if(stopped||curUid()!==syncUid||(item.uid&&item.uid!==syncUid))return;
    var path=item.kind==="debt"?"/rest/v1/debts":"/rest/v1/transactions";
    return api(path,{method:"POST",body:item.body,headers:{"Prefer":"return=minimal"}})
    .then(function(){done++;removeQueueItem(item);})
@@ -1839,7 +1840,8 @@ function doLogout(){
   state.supportMissing=false;state.guestMissing=false;state.guestChat=false;state.guestDraft="";
   state.tab="home";state.authMode="login";state.regDraft={};state.regPhoto=null;state.regStep=1;
   state.showPass=false;state.showPass2=false;state.googlePaste=false;state.oauthPaste="";
-  state.notifOpen=false;state.permStep=null;state.busy=false;clearNavStack();state.editGoalId=null;state.editGoalDraft=null;
+  state.notifOpen=false;state.permStep=null;state.busy=false;clearNavStack();
+  state._unlockedAt=0;state.locked=false;state._pinEntry="";state.aiLocal=[];state.editTxId=null;state.editDraft=null;state.receiptDraft=null;state.receiptView=null;state.familySummary=null;state.familyShares=[];state.tileSearch="";state.editGoalId=null;state.editGoalDraft=null;
   formDrafts={};clearOauthPending();
   try{localStorage.removeItem(LS.verifier);}catch(e){}
   render();
@@ -2028,7 +2030,7 @@ function saveGoal(id){if(state.busy)return;
  if(!(target>0)){showMsg(L("মোট লক্ষ্যের ঠিক পরিমাণ লেখো (০-এর বেশি)।","Enter a valid target amount (more than 0)."));return;}
  if(!(saved>=0)){showMsg(L("ঠিক জমার পরিমাণ লেখো।","Enter a valid saved amount."));return;}
  state.busy=true;render();
- updateResilient("/rest/v1/savings_goals?id=eq."+encodeURIComponent(id),{title:title,target_amount:target,saved_amount:saved,currency:curCode()},["currency"])
+ updateResilient("/rest/v1/savings_goals?id=eq."+encodeURIComponent(id),{title:title,target_amount:target,saved_amount:saved},["currency"])
  .then(function(){state.editGoalId=null;state.editGoalDraft=null;showMsg(L("লক্ষ্য আপডেট হয়েছে 🩵","Goal updated"),"ok");return loadAll();})
  .catch(function(e){state.busy=false;setupErr("goalsMissing",L("সঞ্চয়ের লক্ষ্য সেটআপ চলছে, শীঘ্রই চালু হবে।","Savings goals setup is in progress."),e);});
 }
@@ -2089,7 +2091,7 @@ function setReportPreset(p){state.reportPreset=p;render();}
 function reportPdfData(){
  var tt=totals(),rg=reportRange(),m=state.reportMonth||today().slice(0,7);
  var mInc=0,mExp=0;
- var monthTx=(state.tx||[]).filter(function(x){var d=String(x.date).slice(0,10);return d>=rg.from&&d<=rg.to;})
+ var monthTx=(state.tx||[]).filter(function(x){if(txCur(x)!==curCode())return false;var d=String(x.date).slice(0,10);return d>=rg.from&&d<=rg.to;})
    .slice().sort(function(a,b){return String(a.date)<String(b.date)?-1:String(a.date)>String(b.date)?1:0;});
  var byCat={},byCatInc={};
  monthTx.forEach(function(x){var a=Number(x.amount)||0;
@@ -2213,7 +2215,7 @@ function messReportPdfData(){
   cards:[
    {label:L("মোট জমা","Total deposits"),value:fmt(totalDep),tone:"pos"},
    {label:L("মোট বাজার","Total bazaar"),value:fmt(totalExp),tone:"neg"},
-   {label:L("বাকি","Remaining"),value:fmt(totalDep-totalExp),tone:(totalDep-totalExp)>=0?"pos":"neg"}],
+   {label:L("বাকি","Remaining"),value:fmt(totalDep),tone:(totalDep-totalExp)>=0?"pos":"neg"}],
   note:L("সদস্য: ","Members: ")+count+" • "+L("জনপ্রতি খরচ: ","Share per member: ")+fmt(share)+" • "+
        L("রিপোর্ট তৈরি: ","Generated: ")+today(),
   sections:sections
@@ -2885,7 +2887,7 @@ function greetingText(){
  var base=isMuslim()?L("আসসালামু আলাইকুম","Assalamu alaikum","السلام علیکم","अस्सलामु अलैकुम"):L("স্বাগতম","Welcome","خوش آمدید","स्वागत है");
  return base+" • "+timeGreetingText();
 }
-function bnDigits(x){return String(x).replace(/[0-9]/g,function(c){return "০১২৩৪৫৬৭৮৯"[+c];});}
+function bnDigitsAlways(x){return String(x).replace(/[0-9]/g,function(c){return "০১২৩৪৫৬৭৮৯"[+c];});}
 function banglaDateText(d){
  // Bangladesh revised calendar: 1 Boishakh = 14 April; first 6 months 31d, next 5 30d, Falgun 29/30 in leap year, Choitro 30d
  var months=["বৈশাখ","জ্যৈষ্ঠ","আষাঢ়","শ্রাবণ","ভাদ্র","আশ্বিন","কার্তিক","অগ্রহায়ণ","পৌষ","মাঘ","ফাল্গুন","চৈত্র"];
@@ -2895,7 +2897,7 @@ function banglaDateText(d){
  var lens=[31,31,31,31,31,31,30,30,30,30,leap?30:29,30];
  var diff=Math.floor((new Date(d.getFullYear(),d.getMonth(),d.getDate())-start)/86400000);
  var mi=0;while(mi<11&&diff>=lens[mi]){diff-=lens[mi];mi++;}
- return bnDigits(diff+1)+" "+months[mi]+" "+bnDigits(by);
+ return bnDigitsAlways(diff+1)+" "+months[mi]+" "+bnDigitsAlways(by);
 }
 var HIJRI_MONTHS={"bn": ["মহররম", "সফর", "রবিউল আউয়াল", "রবিউস সানি", "জমাদিউল আউয়াল", "জমাদিউস সানি", "রজব", "শাবান", "রমজান", "শাওয়াল", "জিলকদ", "জিলহজ"], "en": ["Muharram", "Safar", "Rabiʻ I", "Rabiʻ II", "Jumada I", "Jumada II", "Rajab", "Shaʻban", "Ramadan", "Shawwal", "Dhuʻl-Qiʻdah", "Dhuʻl-Hijjah"], "ur": ["محرم", "صفر", "ر بیع الاول", "ر بیع الثانی", "جمادی الاول", "جمادی الثانی", "رجب", "شعبان", "رمضان", "شوال", "ذوالقعدۃ", "ذوالحجۃ"], "hi": ["मुहर्रम", "सफर", "राबी प्रथम", "राबी द्वितीय", "जुम्डा प्रथम", "जुम्डा द्वितीय", "रजब", "शावन", "रमजान", "शव्व्ल", "जिल-क्दाह", "जिल्-हिज्जाह"], "ar": ["محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"], "es": ["muharram", "safar", "rabiʻ I", "rabiʻ II", "jumada I", "jumada II", "rajab", "shaʻban", "ramadán", "shawwal", "dhuʻl-qiʻdah", "dhuʻl-hijjah"], "fr": ["mouharram", "safar", "rabia al awal", "rabia ath-thani", "joumada al oula", "joumada ath-thania", "rajab", "chaabane", "ramadan", "chawwal", "dhou al qi`da", "dhou al-hijja"], "pt": ["Muharram", "Safar", "Rabiʻ I", "Rabiʻ II", "Jumada I", "Jumada II", "Rajab", "Shaʻban", "Ramadan", "Shawwal", "Dhuʻl-Qiʻdah", "Dhuʻl-Hijjah"], "ru": ["мухаррам", "сафар", "раби-уль-авваль", "раби-уль-ахир", "джумад-уль-авваль", "джумад-уль-ахир", "раджаб", "шаабан", "рамадан", "шавваль", "зуль-каада", "зуль-хиджжа"], "zh": ["穆哈拉姆", "萨法尔", "赖比尔·敖外鲁", "赖比尔·阿色尼", "主马达·敖外鲁", "主马达·阿色尼", "赖哲卜", "舍尔邦", "斋月", "闪瓦鲁", "都尔喀尔德", "都尔黑哲"], "ja": ["ムハッラム", "サファル", "ラビー・アル＝アウワル", "ラビー・アッ＝サーニー", "ジュマーダー・アル＝ウーラー", "ジュマーダー・アル＝アーヒラ", "ラジャブ", "シャアバーン", "ラマダーン", "シャウワール", "ズー・アル＝カアダ", "ズー・アル＝ヒッジャ"], "ko": ["무하람", "사파르", "라비 알 아왈", "라비 알 쎄니", "주마다 알 아왈", "주마다 알 쎄니", "라잡", "쉐아반", "라마단", "쉐왈", "듀 알 까다", "듀 알 히자"], "de": ["Muharram", "Safar", "Rabiʻ I", "Rabiʻ II", "Dschumada I", "Dschumada II", "Radschab", "Shaʻban", "Ramadan", "Shawwal", "Dhu l-qaʿda", "Dhu l-Hiddscha"], "it": ["Muharram", "Safar", "Rabiʻ I", "Rabiʻ II", "Jumada I", "Jumada II", "Rajab", "Shaʻban", "Ramadan", "Shawwal", "Dhuʻl-Qiʻdah", "Dhuʻl-Hijjah"], "tr": ["Muharrem", "Safer", "Rebiülevvel", "Rebiülahir", "Cemaziyelevvel", "Cemaziyelahir", "Recep", "Şaban", "Ramazan", "Şevval", "Zilkade", "Zilhicce"], "fa": ["محرم", "صفر", "ربیع‌الاول", "ربیع‌الثانی", "جمادی‌الاول", "جمادی‌الثانی", "رجب", "شعبان", "رمضان", "شوال", "ذیقعده", "ذیحجه"], "ps": ["محرم", "صفر", "ربیع اول", "ربيع II", "جمادي اول", "جماعه II", "رجب", "شعبان", "رمضان", "شوال", "ذي القعده", "ذي الحج"], "ta": ["முஹர்ரம்", "சஃபர்", "ரபி 1", "ரபி 2", "ஜுமதா 1", "ஜுமதா 2", "ரஜப்", "ஷஃபான்", "ரமலான்", "ஷவ்வால்", "துல் கஃதா", "துல் ஹிஜ்ஜா"], "te": ["ముహర్రం", "సఫర్", "రబీ I", "రబీ II", "జుమదా I", "జుమదా II", "రజబ్", "షబాన్", "రంజాన్", "షవ్వాల్", "ధుల్-కి దాహ్", "ధుల్-హిజ్జాహ్"], "ml": ["മുഹറം", "സഫർ", "റബീഹുൽ അവ്വൽ", "റബീഹുൽ ആഖിർ", "ജമാദുൽ അവ്വൽ", "ജമാദുൽ ആഖിർ", "റജബ്", "ശഹബാൻ", "റമദാൻ", "ശവ്വാൽ", "ദുൽ ഖഹദ്", "ദുൽ ഹിജ്ജ"], "kn": ["ಮುಹರಮ್", "ಸಫಾರ್", "ರಬಿ‘ I", "ರಬಿ‘ II", "ಜುಮಾದಾ I", "ಜುಮಾದಾ II", "ರಜಬ್", "ಶ’ಬಾನ್", "ರಮದಾನ್", "ಶವ್ವಾಲ್", "ಧು‘ಲ್-ಕಿ‘ಡಾಹ್", "ಧು‘ಲ್-ಹಿಜಾಹ್"], "mr": ["मोहरम", "सफर", "राबी I", "राबी II", "जुमादा I", "जुमादा II", "रझाब", "शाबान", "रमजान", "शव्वाल", "धुल-कीदाह", "धुल-हिजाह"], "gu": ["મુહર્રમ", "સફર", "રાબીʻ I", "રાબીʻ II", "જુમાદા I", "જુમાદા II", "રજબ", "શાʻબાન", "રમદાન", "શાવ્વલ", "ધુʻલ-ક્વીʻડાહ", "ધુʻલ-હિજ્જાહ"], "pa": ["ਮੁਹੱਰਮ", "ਸਫਰ", "ਰਬੀʻ I", "ਰਬੀʻ II", "ਜੁਮਾਦਾ I", "ਜੁਮਾਦਾ II", "ਰਜਬ", "ਸ਼ਬਾਨ", "ਰਮਜ਼ਾਨ", "ਸ਼ਵਾਲ", "ਦੂ-ਅਲ-ਕੀਦਾਹ", "ਦੂ-ਅਲ-ਹਿਜ੍ਹਾ"], "ne": ["Muharram", "Safar", "Rabiʻ I", "Rabiʻ II", "Jumada I", "Jumada II", "Rajab", "Shaʻban", "Ramadan", "Shawwal", "Dhuʻl-Qiʻdah", "Dhuʻl-Hijjah"], "si": ["Muharram", "Safar", "Rabiʻ I", "Rabiʻ II", "Jumada I", "Jumada II", "Rajab", "Shaʻban", "Ramadan", "Shawwal", "Dhuʻl-Qiʻdah", "Dhuʻl-Hijjah"], "my": ["Muharram", "Safar", "Rabiʻ I", "Rabiʻ II", "Jumada I", "Jumada II", "Rajab", "Shaʻban", "Ramadan", "Shawwal", "Dhuʻl-Qiʻdah", "Dhuʻl-Hijjah"], "th": ["มุฮะร์รอม", "ซอฟาร์", "รอบี I", "รอบี II", "จุมาดา I", "จุมาดา II", "รอจับ", "ชะอะบาน", "รอมะดอน", "เชาวัล", "ซุลกิอฺดะฮฺ", "ซุลหิจญะฮฺ"], "vi": ["Muharram", "Safar", "Rabiʻ I", "Rabiʻ II", "Jumada I", "Jumada II", "Rajab", "Shaʻban", "Ramadan", "Shawwal", "Dhuʻl-Qiʻdah", "Dhuʻl-Hijjah"], "id": ["Muharam", "Safar", "Rabiulawal", "Rabiulakhir", "Jumadilawal", "Jumadilakhir", "Rajab", "Syakban", "Ramadan", "Syawal", "Zulkaidah", "Zulhijah"], "ms": ["Muharam", "Safar", "Rabiulawal", "Rabiulakhir", "Jamadilawal", "Jamadilakhir", "Rejab", "Syaaban", "Ramadan", "Syawal", "Zulkaedah", "Zulhijah"], "fil": ["Muharram", "Safar", "Rabiʻ I", "Rabiʻ II", "Jumada I", "Jumada II", "Rajab", "Shaʻban", "Ramadan", "Shawwal", "Dhuʻl-Qiʻdah", "Dhuʻl-Hijjah"], "sw": ["Muharram", "Safar", "Rabiʻ I", "Rabiʻ II", "Jumada I", "Jumada II", "Rajab", "Shaʻban", "Ramadan", "Shawwal", "Dhuʻl-Qiʻdah", "Dhuʻl-Hijjah"], "ha": ["Muharram", "Safar", "Rabiʻ I", "Rabiʻ II", "Jumada I", "Jumada II", "Rajab", "Shaʼaban", "Ramadan", "Shawwal", "Dhuʻl-Qiʻdah", "Dhuʻl-Hijjah"], "yo": ["Muharram", "Safar", "Rabiʻ I", "Rabiʻ II", "Jumada I", "Jumada II", "Rajab", "Shaʻban", "Ramadan", "Shawwal", "Dhuʻl-Qiʻdah", "Dhuʻl-Hijjah"], "am": ["ሙሀረም", "ሳፈር", "ረቢዑል አወል", "ረቢዑል አኺር", "ጀማደል አወል", "ጀማደል አኺር", "ረጀብ", "ሻእባን", "ረመዳን", "ሸዋል", "ዙልቂዳህ", "ዙልሂጃህ"], "uk": ["мухаррам", "сафар", "рабі I", "рабі II", "джумада I", "джумада II", "раджаб", "шаабан", "рамадан", "даввал", "зу-ль-каада", "зу-ль-хіджа"], "pl": ["Muharram", "Safar", "Rabiʻ I", "Rabiʻ II", "Dżumada I", "Dżumada II", "Radżab", "Szaban", "Ramadan", "Szawwal", "Zu al-kada", "Zu al-hidżdża"], "nl": ["Moeharram", "Safar", "Rabiʻa al awal", "Rabiʻa al thani", "Joemadʻal awal", "Joemadʻal thani", "Rajab", "Sjaʻaban", "Ramadan", "Sjawal", "Doe al kaʻaba", "Doe al hizja"], "ro": ["Muharram", "Safar", "Rabiʻ I", "Rabiʻ II", "Jumada I", "Jumada II", "Rajab", "Shaʻban", "Ramadan", "Shawwal", "Dhuʻl-Qiʻdah", "Dhuʻl-Hijjah"], "el": ["Muharram", "Safar", "Rabiʻ I", "Rabiʻ II", "Jumada I", "Jumada II", "Rajab", "Shaʻban", "Ramadan", "Shawwal", "Dhuʻl-Qiʻdah", "Dhuʻl-Hijjah"], "cs": ["muharrem", "safar", "rebí’u l-awwal", "rebí’u s-sání", "džumádá al-úlá", "džumádá al-áchira", "redžeb", "ša’bán", "ramadán", "šawwal", "zú l-ka’da", "zú l-hidždža"], "sv": ["Muharram", "Safar", "Rabi’ al-awwal", "Rabi’ al-akhir", "Jumada-l-ula", "Jumada-l-akhira", "Rajab", "Sha’ban", "Ramadan", "Shawwal", "Dhu-l-ga’da", "Dhu-l-hijja"], "hu": ["Moharrem", "Safar", "Rébi I", "Rébi II", "Dsemádi I", "Dsemádi II", "Redseb", "Sabán", "Ramadán", "Sevvál", "Dsül kade", "Dsül hedse"], "he": ["מוחרם", "צפר", "רביע אל־אוול", "רביע א־ת׳אני", "ג׳ומאדא אל־אולא", "ג׳ומאדא א־ת׳אניה", "רג׳ב", "שעבאן", "רמדאן", "שוואל", "ד׳ו אל־קעדה", "ד׳ו אל־חיג׳ה"]};
 function hijriDateText(d,locale){
@@ -3432,6 +3434,7 @@ function summaryHtml(){
  var rg=reportRange(),preset=rg.preset;
  var byCat={},max=0,mi=0,me=0;
  state.tx.forEach(function(x){
+   if(txCur(x)!==curCode())return;
    var d=String(x.date).slice(0,10);
    if(d<rg.from||d>rg.to)return;
    var a=Number(x.amount)||0;
@@ -4973,7 +4976,8 @@ function lockOverlayHtml(){var c=lockCfg()||{};var name=profileName()||"Expat Hi
   '<div class="lockWelcome">'+L("আবার স্বাগতম","Welcome Back")+'</div><div class="lockName">'+esc(name)+"</div>"+
   '<div class="pinDots'+(state._pinShake?" shake":"")+'">'+dots+"</div>"+msgHtml()+
   '<button class="forgotPin" onclick="showMsg(L(\'PIN ভুলে গেলে লগআউট করে আবার লগইন করো, অথবা কাস্টমার সার্ভিসে জানাও।\',\'Forgot PIN? Log out and log in again, or contact customer service.\'))">'+L("MPIN ভুলে গেছো?","Forgot MPIN?")+"</button>"+
-  '<div class="keypad">'+keys+"</div></div></div>";}
+  '<div class="keypad">'+keys+"</div>"+
+  '<button class="forgotPin" onclick="state.locked=false;doLogout()">'+L("লগআউট করে আবার লগইন করো","Log out and log in again")+"</button></div></div>";}
 function securityHtml(){var c=lockCfg();var h='<h3>'+icon("lock")+L("নিরাপত্তা","Security")+"</h3>";
  if(c&&c.pinHash){
   h+='<p class="muted">🟢 '+L("PIN লক চালু আছে। অ্যাপ খুললে/ফিরে এলে PIN বা ফিঙ্গারপ্রিন্ট লাগবে।","PIN lock is on. PIN or fingerprint is needed on open/return.")+"</p>";
@@ -4985,7 +4989,7 @@ function securityHtml(){var c=lockCfg();var h='<h3>'+icon("lock")+L("নির�
  return h;
 }
 /* ---- ডাটা এক্সপোর্ট / অ্যাকাউন্ট ডিলিট ---- */
-function csvCell(v){v=(v===null||v===undefined)?"":String(v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';}
+function csvCell(v){v=(v===null||v===undefined)?"":String(v);if(/^\s*[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';}
 function exportCsv(){
  var rows=[["section","date","type/category","amount","currency","note/name","extra"]];
  (state.tx||[]).forEach(function(x){rows.push(["transaction",x.date,x.type+"/"+x.category,x.amount,txCur(x),x.note||"",x.receipt_data?"receipt attached":""]);});
@@ -4995,6 +4999,8 @@ function exportCsv(){
  (state.recurring||[]).forEach(function(x){rows.push(["recurring","day "+x.day_of_month,x.category,x.amount,x.currency||curCode(),x.title,x.active?"active":"off"]);});
  (state.goals||[]).forEach(function(x){rows.push(["savings_goal","",x.title,x.saved_amount,x.currency||curCode(),"target "+x.target_amount,""]);});
  (state.remit||[]).forEach(function(x){rows.push(["remittance",x.date,(x.from_country||"")+"->"+(x.to_country||""),x.amount_sent,x.currency||"",x.receiver_name||"","rate "+(x.exchange_rate||"")]);});
+ (state.messDeposits||[]).forEach(function(x){rows.push(["mess_deposit",x.date,x.member_name||"",x.amount,curCode(),x.note||"",""]);});
+ (state.messExpenses||[]).forEach(function(x){rows.push(["mess_expense",x.date,x.title||"",x.amount,curCode(),x.spent_by_name||"",""]);});
  var csv="\ufeff"+rows.map(function(r){return r.map(csvCell).join(",");}).join("\r\n");
  var name="ExpatHisab-"+today()+".csv";
  if(window.AndroidBridge&&AndroidBridge.shareTextFile){try{AndroidBridge.shareTextFile(name,csv,"text/csv");showMsg(L("CSV তৈরি — শেয়ার/সেভ করো 🩵","CSV ready — share or save it 🩵"),"ok");return;}catch(e){}}
@@ -5035,7 +5041,7 @@ function syncNow(){if(!navigator.onLine){showMsg(L("ইন্টারনেট 
 function offlineCardHtml(){var n=getQueue().length;if(!n)return "";
  return '<div class="card alertCard"><h3>'+icon("offline")+' '+L("অফলাইনে জমা আছে: ","Pending offline: ")+n+'</h3><p class="muted">'+L("ইন্টারনেট এলেই নিজে নিজে সিঙ্ক হবে।","Will sync automatically when internet returns.")+'</p><button class="small" onclick="syncNow()">'+L("এখন সিঙ্ক করো","Sync now")+'</button></div>';}
 function updateHomeWidget(){try{var b=window.AndroidBridge;if(!b||!b.updateWidget||!getSess())return;var tt=totals();
- b.updateWidget(fmt(tt.balance),fmt(tt.mi),fmt(tt.me),L("মোট ব্যালেন্স","Balance"),L("এই মাসে আয়","Income this month"),L("এই মাসে খরচ","Expense this month"));}catch(e){}}
+ var hid=balHidden();b.updateWidget(hid?"••••••":fmt(tt.balance),hid?"••••":fmt(tt.mi),hid?"••••":fmt(tt.me),L("মোট ব্যালেন্স","Balance"),L("এই মাসে আয়","Income this month"),L("এই মাসে খরচ","Expense this month"));}catch(e){}}
 function parseReceiptText(text){
  var raw=String(text||""),t=raw.replace(/[০-৯٠-٩۰-۹]/g,function(c){var cp=c.charCodeAt(0);if(cp>=0x09E6&&cp<=0x09EF)return String(cp-0x09E6);if(cp>=0x0660&&cp<=0x0669)return String(cp-0x0660);return String(cp-0x06F0);});
  var amounts=[];var re=/(?:total|grand total|amount due|balance due|net|payable|মোট|সর্বমোট|টাকা|SAR|SR|৳|BDT|AED|USD)?\s*[:\-]?\s*(\d+(?:\.\d{1,2})?)/gi,m;
