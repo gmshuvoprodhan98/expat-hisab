@@ -5256,6 +5256,8 @@ setTimeout(function(){checkForUpdate(false);fetchPromos(false);},__ptrReloaded?5
    if(!auto)showMsg(L("Face ID সেট করা নেই — PIN দিয়ে খোলো। প্রোফাইল > Face ID সার্ভিস থেকে চালু করা যাবে।","Face ID is not set up — use PIN. Turn it on in Profile > Face ID Service."));
    return;}
   state._bioInProgress=true;
+  var sub=document.querySelector(".faceHeroSub");
+  if(sub)sub.textContent=L("মুখের দিকে তাকাও…","Look at your iPhone…");
   navigator.credentials.get({publicKey:{
    challenge:challenge(),rpId:location.hostname,timeout:60000,userVerification:"required",
    allowCredentials:[{type:"public-key",id:unb64u(c.faceCredId),transports:["internal"]}]
@@ -5265,21 +5267,50 @@ setTimeout(function(){checkForUpdate(false);fetchPromos(false);},__ptrReloaded?5
    else showMsg(L("Face ID হয়নি — PIN দিয়ে খোলো।","Face ID did not work — use PIN."));
   }).catch(function(e){
    state._bioInProgress=false;
+   /* Auto attempt may be refused by Safari without a tap: stay quiet and
+      point at the big Face ID button, which always works with one tap. */
+   var s2=document.querySelector(".faceHeroSub");
+   if(s2)s2.textContent=L("খুলতে Face ID বাটনে ট্যাপ করো","Tap the Face ID button to unlock");
    if(!auto)showMsg(L("Face ID হয়নি — PIN দিয়ে খোলো।","Face ID did not work — use PIN."));
   });
  };
- /* Safari needs a tap for WebAuthn, so no auto Face ID prompt on open:
-    the lock screen shows a big Face ID button first, PIN keypad below. */
- window.scheduleBiometricAuto=function(){state._bioAutoTried=true;};
+ /* Face first: try Face ID automatically as soon as the lock screen shows
+    (works when Safari allows it / right after a tap like Lock now). If
+    Safari refuses without a tap, the prominent Face ID hero stays first
+    and one tap starts it; PIN dots/keypad are below. */
+ window.scheduleBiometricAuto=function(){
+  var c=lockCfg();
+  if(!state.locked||!c||!c.pinHash||!c.biometric||!c.faceCredId||state._bioAutoTried||state._bioInProgress)return;
+  if(!window.faceIdSupported())return;
+  state._bioAutoTried=true;
+  setTimeout(function(){if(state.locked&&!state._bioInProgress)window.unlockBiometric(true);},380);
+ };
+ function faceSvg(){
+  return '<svg class="faceHeroIc" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
+   '<path d="M6 22V12a6 6 0 0 1 6-6h10"/><path d="M42 6h10a6 6 0 0 1 6 6v10"/>'+
+   '<path d="M58 42v10a6 6 0 0 1-6 6H42"/><path d="M22 58H12a6 6 0 0 1-6-6V42"/>'+
+   '<path d="M22 26v4"/><path d="M42 26v4"/><path d="M32 24v10h-4"/>'+
+   '<path d="M23 44c2.5 3 5.5 4.5 9 4.5S38.5 47 41 44"/></svg>';
+ }
  window.lockOverlayHtml=function(){
   var h=_origLockOverlay();var c=lockCfg()||{};
-  h=h.replace('aria-label="fingerprint"','aria-label="Face ID"');
+  /* Drop the small fingerprint key from the keypad: Face ID is the hero. */
+  h=h.replace(/<button class="keyBtn" aria-label="fingerprint"[^>]*>[\s\S]*?<\/button>/,'<span aria-hidden="true"></span>');
+  h=h.replace('<div class="lockWrap">','<div class="lockWrap hasFace">');
+  var hero;
   if(c.faceCredId&&c.biometric){
-   var btn='<button class="faceUnlockBtn" onclick="unlockBiometric()">'+icon("finger")+
-    L("Face ID দিয়ে খোলো","Unlock with Face ID")+'</button>'+
-    '<div class="faceOrPin">'+L("অথবা PIN দাও","or enter PIN")+'</div>';
-   h=h.replace('<div class="keypad">',btn+'<div class="keypad">');
+   hero='<button type="button" class="faceHeroBtn" onclick="unlockBiometric()" aria-label="Face ID">'+
+    faceSvg()+'<span class="faceHeroTitle">'+L("Face ID দিয়ে খোলো","Unlock with Face ID")+'</span>'+
+    '<span class="faceHeroSub">'+L("মুখ দেখালেই খুলবে","Just look at your iPhone")+'</span></button>'+
+    '<div class="faceOrPin"><span></span>'+L("অথবা PIN দাও","or enter PIN")+'<span></span></div>';
+  }else{
+   hero='<button type="button" class="faceHeroBtn faceHeroOff" onclick="showMsg(L(\'আগে PIN দিয়ে খুলে প্রোফাইল &gt; Face ID সার্ভিস থেকে Face ID চালু করো।\',\'Unlock with PIN first, then turn on Face ID in Profile &gt; Face ID Service.\'))" aria-label="Face ID">'+
+    faceSvg()+'<span class="faceHeroTitle">'+L("Face ID","Face ID")+'</span>'+
+    '<span class="faceHeroSub">'+L("চালু করা নেই — PIN দিয়ে খুলে চালু করো","Not set up — unlock with PIN to enable")+'</span></button>'+
+    '<div class="faceOrPin"><span></span>'+L("PIN দাও","Enter PIN")+'<span></span></div>';
   }
+  /* Face hero first, right under the name — before PIN dots and keypad. */
+  h=h.replace('<div class="pinDots',hero+'<div class="pinDots');
   return h;
  };
  window.securityHtml=function(){
@@ -5296,7 +5327,7 @@ setTimeout(function(){checkForUpdate(false);fetchPromos(false);},__ptrReloaded?5
    }else{
     h+='<p class="muted">'+L("এই Safari-তে Face ID পাওয়া যাচ্ছে না — PIN দিয়েই খুলতে হবে।","Face ID is not available in this Safari — PIN unlock only.")+"</p>";
    }
-   h+='<p class="muted">'+L("নোট: Safari-তে Face ID নিজে থেকে আসে না, লক স্ক্রিনে Face ID বাটনে ট্যাপ করতে হয়। Safari ডাটা মুছলে PIN/Face ID সেটআপও মুছে যাবে, তখন আবার লগইন করে সেট করতে হবে।","Note: in Safari Face ID does not start by itself — tap the Face ID button on the lock screen. Clearing Safari data removes the PIN/Face ID setup; log in and set it up again.")+"</p>"+
+   h+='<p class="muted">'+L("নোট: লক স্ক্রিনে Face ID-ই সবার আগে আসবে আর নিজে থেকে চেষ্টা করবে; Safari না দিলে বড় Face ID বাটনে একবার ট্যাপ করলেই হবে, PIN নিচে থাকবে। Safari ডাটা মুছলে PIN/Face ID সেটআপও মুছে যাবে, তখন আবার লগইন করে সেট করতে হবে।","Note: Face ID comes first on the lock screen and tries automatically; if Safari blocks that, one tap on the big Face ID button starts it, PIN stays below. Clearing Safari data removes the PIN/Face ID setup; log in and set it up again.")+"</p>"+
     '<button class="ghost" onclick="lockNow()">'+L("এখনই লক করো","Lock now")+'</button><label>'+L("আগের PIN","Current PIN")+'</label><input id="curPin" type="password" inputmode="numeric" maxlength="6"><button class="danger" onclick="removePin()">'+L("PIN লক বন্ধ করো","Remove PIN lock")+"</button>";
   }else{
    h+='<p class="muted">'+L("টাকার অ্যাপ সুরক্ষিত রাখতে আগে PIN লক চালু করো, তারপর এখান থেকেই Face ID চালু হবে — Face ID প্রধান, PIN ফলব্যাক।","Turn on PIN lock first, then enable Face ID here — Face ID main, PIN fallback.")+'</p><div class="row"><div><label>'+L("নতুন PIN (৪–৬ সংখ্যা)","New PIN (4–6 digits)")+'</label><input id="newPin" type="password" inputmode="numeric" maxlength="6"></div><div><label>'+L("আবার PIN","Repeat PIN")+'</label><input id="newPin2" type="password" inputmode="numeric" maxlength="6"></div></div><button onclick="setPin()">'+L("PIN লক চালু করো","Turn on PIN lock")+"</button>";
@@ -5309,7 +5340,7 @@ setTimeout(function(){checkForUpdate(false);fetchPromos(false);},__ptrReloaded?5
   if(document.hidden){hiddenAt=Date.now();return;}
   var c=lockCfg();
   if(c&&c.pinHash&&getSess()&&!state.locked&&hiddenAt&&Date.now()-hiddenAt>300000){
-   state.locked=true;state._unlockedAt=0;state._pinEntry="";render();
+   state.locked=true;state._unlockedAt=0;state._pinEntry="";state._bioAutoTried=false;render();
   }
   hiddenAt=0;
  });
@@ -5317,8 +5348,20 @@ setTimeout(function(){checkForUpdate(false);fetchPromos(false);},__ptrReloaded?5
 })();
 </script>
 <style>
-.faceUnlockBtn{width:100%;margin:14px 0 4px;padding:15px;border-radius:16px;font-size:17px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:9px}
-.faceOrPin{text-align:center;opacity:.65;font-size:13px;margin:8px 0 2px}
+.faceHeroBtn{width:100%;max-width:330px;margin:22px 0 4px;padding:22px 18px 18px;border-radius:24px;
+ background:linear-gradient(160deg,#0ea573,#0b6e4f);color:#fff;display:flex;flex-direction:column;align-items:center;gap:5px;
+ box-shadow:0 16px 36px rgba(11,110,79,.38);border:1px solid rgba(255,255,255,.22)}
+.faceHeroBtn:active{transform:scale(.985)}
+.faceHeroIc{width:62px;height:62px;margin-bottom:4px;animation:facePulse 1.8s ease-in-out infinite}
+@keyframes facePulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.07);opacity:.88}}
+.faceHeroTitle{font-size:19px;font-weight:850;line-height:1.25}
+.faceHeroSub{font-size:13.5px;font-weight:600;opacity:.85;line-height:1.4}
+.faceHeroOff{background:var(--card2);color:var(--muted);box-shadow:none;border:1px dashed var(--line)}
+.faceHeroOff .faceHeroIc{animation:none}
+.faceOrPin{display:flex;align-items:center;gap:12px;width:100%;max-width:330px;opacity:.7;font-size:13px;font-weight:650;margin:16px 0 0}
+.faceOrPin span{flex:1;height:1px;background:var(--muted);opacity:.35}
+.lockWrap.hasFace .pinDots{margin:16px 0 4px}
+.lockWrap.hasFace .keypad{margin-top:2px}
 </style>
 
 <script>
