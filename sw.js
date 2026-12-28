@@ -1,4 +1,4 @@
-const CACHE="expat-hisab-v5";
+const CACHE="expat-hisab-v6";
 const PRECACHE=["./","./index.html","./manifest.webmanifest","./logo.png","./icon-192.png","./apple-touch-icon.png","./icon.svg"];
 self.addEventListener("install",e=>{e.waitUntil((async()=>{
   const cache=await caches.open(CACHE);
