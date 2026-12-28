@@ -2607,7 +2607,8 @@ var DASH_SECTIONS=[
  ["instalments",function(){return t("inst");}],
  ["debts",function(){return t("debts");}],
  ["goals",function(){return L("সঞ্চয়ের লক্ষ্য","Savings goals");}],
- ["recent",function(){return L("সাম্প্রতিক লেনদেন","Recent transactions");}]
+ ["recent",function(){return L("সাম্প্রতিক লেনদেন","Recent transactions");}],
+ ["retention",function(){return L("স্ট্রিক ও টিপস","Streak & tips");}]
 ];
 function dashCfg(){
  var def={order:DASH_SECTIONS.map(function(x){return x[0];}),hidden:{}};
@@ -2838,6 +2839,7 @@ sec.goals='<div class="card goalHome"><div class="item" style="border:none;paddi
  /* recent transactions */
  sec.recent='<div class="secHeadRow"><h2>'+L("সাম্প্রতিক লেনদেন","Recent transactions")+'</h2><button class="seeAll" onclick="goTab(\'history\')">'+L("সব দেখুন","See all")+' ›</button></div>'
   +'<div class="card recentCard">'+(state.tx.length?state.tx.slice(0,6).map(homeTxRow).join(""):'<p class="empty">'+t("empty")+"</p>")+"</div>";
+ sec.retention=homeRetentionHtml();
  var dc=dashCfg();
  dc.order.forEach(function(id){if(!dc.hidden[id]&&sec[id])h+=sec[id];});
  return h;
@@ -4447,6 +4449,170 @@ function filterTiles(q){
  document.querySelectorAll("[data-svc-head]").forEach(function(el){el.style.display=q?"none":"";});
  var em=document.getElementById("tileEmpty");if(em)em.style.display=(q&&!any)?"":"none";
 }
+
+/* ---- নতুন সেবা (প্রিভিউ): বিল ভাগ, বেতন প্ল্যানার, ঋণ প্ল্যান, স্ট্রিক, স্মার্ট টিপস, রিপোর্ট কার্ড ---- */
+function ehLocal(key,def){try{var v=JSON.parse(localStorage.getItem(userKey(key))||"null");return v==null?def:v;}catch(e){return def;}}
+function ehLocalSave(key,v){try{localStorage.setItem(userKey(key),JSON.stringify(v));}catch(e){}}
+function ehDateAdd(ds,n){var d=new Date(ds+"T12:00:00");d.setDate(d.getDate()+n);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function streakCalc(){
+ var days={};(state.tx||[]).forEach(function(x){if(x.date)days[String(x.date).slice(0,10)]=1;});
+ var cur=0,d=today();if(!days[d])d=ehDateAdd(d,-1);
+ while(days[d]){cur++;d=ehDateAdd(d,-1);}
+ var best=0,run=0,prev=null;Object.keys(days).sort().forEach(function(k){run=(prev&&ehDateAdd(prev,1)===k)?run+1:1;if(run>best)best=run;prev=k;});
+ return{current:cur,best:Math.max(best,cur),todayDone:!!days[today()],points:cur*10+Object.keys(days).length};
+}
+function smartTipsList(){
+ var tt=totals(),m=today().slice(0,7),byCat={},tips=[];
+ (state.tx||[]).forEach(function(x){if(x.type==="expense"&&String(x.date).slice(0,7)===m)byCat[x.category]=(byCat[x.category]||0)+(Number(x.amount)||0);});
+ var top=Object.keys(byCat).sort(function(a,b){return byCat[b]-byCat[a];})[0];
+ if(top)tips.push({ic:"cart",t:L("সবচেয়ে বেশি খরচ: ","Top spending: ")+catName(top),d:fmt(byCat[top])+" — "+L("এখানে ১০% কমালে মাসে বাঁচবে প্রায় ","cutting 10% here saves about ")+fmt(byCat[top]*0.1)});
+ if(tt.mi>0){var rate=Math.round((tt.mi-tt.me)/tt.mi*100);
+  tips.push({ic:"target",t:L("সঞ্চয়ের হার ","Savings rate ")+rate+"%",d:rate>=20?L("দারুণ! এই ধারাটা ধরে রাখো 🩵","Great — keep it up 🩵"):L("আয়ের অন্তত ২০% জমানোর চেষ্টা করো।","Try to save at least 20% of income.")});}
+ var due=(state.inst||[]).filter(function(i){return !i.paid;});
+ if(due.length)tips.push({ic:"calendar",t:due.length+L("টি কিস্তি বাকি"," instalments due"),d:L("সময়মতো দিলে জরিমানা/ঝামেলা এড়ানো যায়।","Paying on time avoids penalties and stress.")});
+ (typeof budgetWarnings==="function"?budgetWarnings():[]).slice(0,2).forEach(function(w){tips.push({ic:"alert",t:L("বাজেট সতর্কতা","Budget alert"),d:String(w)});});
+ if(!streakCalc().todayDone)tips.push({ic:"check",t:L("আজকের হিসাব বাকি","Today's entry is missing"),d:L("আজকের খরচটা যোগ করলেই স্ট্রিক বাড়বে 🔥","Add today's expense to grow your streak 🔥")});
+ if(!tips.length)tips.push({ic:"sparkles",t:L("হিসাব শুরু করো","Start recording"),d:L("আয়-খরচ যোগ করলেই তোমার জন্য স্মার্ট টিপস তৈরি হবে।","Add income and expenses and smart tips will appear here.")});
+ return tips;
+}
+function billSplitBodyHtml(){
+ var list=ehLocal("eh_bill_splits",[]);
+ var h='<p class="muted">'+L("বন্ধুদের সঙ্গে খরচ ভাগ করো — কে কত দেবে, এক ক্লিকে হিসাব।","Split a bill with friends — who pays how much, in one tap.")+'</p>'
+ +'<label>'+L("কিসের বিল?","What bill?")+'</label><input id="bsTitle" placeholder="'+esc(L("যেমন: রাতের খাবার","e.g. Dinner"))+'">'
+ +'<label>'+L("মোট টাকা","Total amount")+' ('+curCode()+')</label><input id="bsAmt" inputmode="decimal" placeholder="0.00">'
+ +'<label>'+L("কারা কারা? (নাম কমা দিয়ে)","Who is sharing? (names, comma separated)")+'</label><input id="bsPeople" placeholder="'+esc(L("আমি, রাকিব, সাকিব","Me, Rakib, Sakib"))+'">'
+ +'<button onclick="addBillSplit()">'+L("ভাগ করে হিসাব করো","Split it")+'</button>';
+ if(list.length)h+='<h3>'+L("আগের ভাগ","Previous splits")+'</h3>'+list.map(function(b){
+   var each=b.people.length?b.amount/b.people.length:0;
+   return '<div class="item"><div><b>'+esc(b.title)+'</b><div class="muted">'+esc(b.date)+' • '+b.people.length+L(" জন"," people")+' • '+L("জনপ্রতি ","each ")+fmt(each)+'</div><div class="muted">'+b.people.map(esc).join(", ")+'</div></div><div class="amt">'+fmt(b.amount)+'<div><button class="small ghost" onclick="shareBillSplit(\''+b.id+'\')">'+L("শেয়ার","Share")+'</button> <button class="small ghost" onclick="delBillSplit(\''+b.id+'\')">'+L("মুছুন","Delete")+'</button></div></div></div>';
+ }).join("");
+ return h;
+}
+function addBillSplit(){
+ var title=(document.getElementById("bsTitle").value||"").trim()||L("বিল","Bill");
+ var amt=parseAmt(document.getElementById("bsAmt").value);
+ var people=(document.getElementById("bsPeople").value||"").split(",").map(function(x){return x.trim();}).filter(Boolean);
+ if(!(amt>0)){showMsg(L("ঠিক মোট টাকা লেখো।","Enter a valid total amount."));return;}
+ if(people.length<2){showMsg(L("অন্তত ২ জনের নাম দাও।","Add at least 2 names."));return;}
+ var list=ehLocal("eh_bill_splits",[]);
+ list.unshift({id:uuid(),title:title,amount:amt,people:people,date:today()});
+ ehLocalSave("eh_bill_splits",list.slice(0,100));
+ showMsg(L("ভাগ হয়ে গেছে — জনপ্রতি ","Split done — each pays ")+fmt(amt/people.length)+" 🩵","ok");render();
+}
+function delBillSplit(id){ehLocalSave("eh_bill_splits",ehLocal("eh_bill_splits",[]).filter(function(b){return b.id!==id;}));render();}
+function shareBillSplit(id){
+ var b=ehLocal("eh_bill_splits",[]).filter(function(x){return x.id===id;})[0];if(!b)return;
+ var each=b.amount/b.people.length;
+ shareText("Expat Hisab",b.title+" — "+L("মোট ","Total ")+fmt(b.amount)+"\n"+b.people.map(function(n){return n+": "+fmt(each);}).join("\n")+"\n— Expat Hisab 🩵");
+}
+function salaryPlanBodyHtml(){
+ var plan=ehLocal("eh_salary_plan",{salary:0,needs:50,family:20,save:20,fun:10});
+ var sal=plan.salary||totals().mi||0;
+ function row(id,label,pct){return '<label>'+label+' — <b>'+pct+'%</b>'+(sal?' • '+fmt(sal*pct/100):"")+'</label><input id="'+id+'" type="number" min="0" max="100" value="'+pct+'">';}
+ return '<p class="muted">'+L("বেতন এলেই ভাগ করে ফেলো: প্রয়োজন, পরিবার, সঞ্চয় আর নিজের খরচ।","Plan your salary the day it arrives: needs, family, savings and fun.")+'</p>'
+ +'<label>'+L("বেতন","Salary")+' ('+curCode()+')</label><input id="spSalary" inputmode="decimal" value="'+(sal||"")+'" placeholder="0.00">'
+ +row("spNeeds",L("প্রয়োজন (ভাড়া, খাবার, যাতায়াত)","Needs (rent, food, transport)"),plan.needs)
+ +row("spFamily",L("পরিবার / দেশে পাঠানো","Family / send home"),plan.family)
+ +row("spSave",L("সঞ্চয়","Savings"),plan.save)
+ +row("spFun",L("নিজের খরচ / আনন্দ","Personal / fun"),plan.fun)
+ +'<p class="muted">'+L("সব মিলিয়ে ১০০% হতে হবে।","Percentages must add up to 100%.")+'</p>'
+ +'<button onclick="saveSalaryPlan()">'+L("প্ল্যান সেভ করো","Save plan")+'</button>';
+}
+function saveSalaryPlan(){
+ var sal=parseAmt(document.getElementById("spSalary").value);
+ function pct(id){return Math.max(0,Math.min(100,parseInt(document.getElementById(id).value,10)||0));}
+ var plan={salary:sal,needs:pct("spNeeds"),family:pct("spFamily"),save:pct("spSave"),fun:pct("spFun")};
+ var sum=plan.needs+plan.family+plan.save+plan.fun;
+ if(!(sal>0)){showMsg(L("বেতনের পরিমাণ লেখো।","Enter your salary amount."));return;}
+ if(sum!==100){showMsg(L("সব মিলিয়ে এখন ","Total is now ")+sum+"% — "+L("১০০% করো।","make it 100%."));return;}
+ ehLocalSave("eh_salary_plan",plan);
+ showMsg(L("বেতন প্ল্যান সেভ হয়েছে 🩵 সঞ্চয়ে যাবে ","Salary plan saved 🩵 Savings: ")+fmt(sal*plan.save/100),"ok");render();
+}
+function debtPlanBodyHtml(){
+ var items=[];
+ (state.debts||[]).forEach(function(d){if(!d.settled&&d.kind!=="receivable")items.push({title:d.person||d.title||L("দেনা","Debt"),amount:Number(d.amount)||0});});
+ (state.inst||[]).forEach(function(i){if(!i.paid)items.push({title:i.title||L("কিস্তি","Instalment"),amount:Number(i.amount)||0});});
+ items=items.filter(function(x){return x.amount>0;}).sort(function(a,b){return a.amount-b.amount;});
+ var total=items.reduce(function(s,x){return s+x.amount;},0);
+ var monthly=ehLocal("eh_debt_monthly",0);
+ var months=(monthly>0&&total>0)?Math.ceil(total/monthly):0;
+ var h='<p class="muted">'+L("ছোট ঋণ আগে শোধ করলে মনোবল বাড়ে, একে একে সব শেষ হয়।","Pay the smallest debt first — quick wins keep you going.")+'</p>'
+ +'<div class="statRow"><div><small>'+L("মোট দেনা+কিস্তি","Total debts + instalments")+'</small><b class="neg">'+fmt(total)+'</b></div>'
+ +'<div><small>'+L("কয়টি","Count")+'</small><b>'+items.length+'</b></div></div>'
+ +'<label>'+L("প্রতি মাসে কত দিতে পারবে?","How much can you pay monthly?")+' ('+curCode()+')</label>'
+ +'<input id="dpMonthly" inputmode="decimal" value="'+(monthly||"")+'" placeholder="0.00">'
+ +'<button onclick="saveDebtMonthly()">'+L("প্ল্যান বানাও","Make my plan")+'</button>';
+ if(months)h+='<p><b>'+L("এভাবে চললে প্রায় ","At this pace, about ")+months+L(" মাসে ঋণমুক্ত 🩵"," months to debt-free 🩵")+'</b></p>';
+ if(items.length)h+='<h3>'+L("শোধের ক্রম (ছোট থেকে বড়)","Payoff order (smallest first)")+'</h3>'+items.map(function(x,i){
+   return '<div class="item"><div><b>'+(i+1)+'. '+esc(x.title)+'</b></div><div class="amt">'+fmt(x.amount)+'</div></div>';}).join("");
+ else h+='<p class="empty">'+L("কোনো দেনা/কিস্তি বাকি নেই — অভিনন্দন! 🎉","No debts or instalments due — congratulations! 🎉")+'</p>';
+ return h;
+}
+function saveDebtMonthly(){
+ var v=parseAmt(document.getElementById("dpMonthly").value);
+ if(!(v>0)){showMsg(L("মাসে কত দিতে পারবে লেখো।","Enter a monthly amount."));return;}
+ ehLocalSave("eh_debt_monthly",v);render();
+}
+function streakBodyHtml(){
+ var st=streakCalc(),week=[];
+ for(var i=6;i>=0;i--){var ds=ehDateAdd(today(),-i);
+  var done=(state.tx||[]).some(function(x){return String(x.date).slice(0,10)===ds;});
+  week.push('<span style="display:inline-flex;width:38px;height:38px;border-radius:50%;align-items:center;justify-content:center;margin:2px;font-weight:700;'+(done?"background:var(--green,#0b7a55);color:#fff":"background:var(--card2,#eef3f0);color:var(--muted,#888)")+'">'+(done?"✓":ds.slice(8))+'</span>');}
+ var next=st.current<3?3:st.current<7?7:st.current<14?14:st.current<30?30:st.current+30;
+ return '<div style="text-align:center;padding:8px 0"><div style="font-size:44px">🔥</div>'
+ +'<div style="font-size:30px;font-weight:800">'+st.current+L(" দিনের স্ট্রিক","-day streak")+'</div>'
+ +'<p class="muted">'+L("সেরা: ","Best: ")+st.best+L(" দিন"," days")+' • '+L("পয়েন্ট: ","Points: ")+st.points+'</p>'
+ +'<div>'+week.join("")+'</div>'
+ +'<p>'+(st.todayDone?L("আজকের হিসাব হয়ে গেছে, স্ট্রিক নিরাপদ 🩵","Today is done — streak safe 🩵"):L("আজকের হিসাব যোগ করলেই স্ট্রিক বাড়বে!","Add today's entry to grow the streak!"))+'</p>'
+ +'<div class="bar"><i style="width:'+Math.min(100,Math.round(st.current/next*100))+'%"></i></div>'
+ +'<p class="muted">'+L("পরের লক্ষ্য: ","Next milestone: ")+next+L(" দিন"," days")+'</p>'
+ +'<button onclick="homeGoAdd(\'expense\')">'+L("আজকের খরচ যোগ করো","Add today's expense")+'</button></div>';
+}
+function tipsBodyHtml(){
+ return '<p class="muted">'+L("তোমার নিজের হিসাব দেখে তৈরি পরামর্শ — প্রতিদিন বদলায়।","Tips made from your own records — they change as your hisab grows.")+'</p>'
+ +smartTipsList().map(function(x){
+   return '<div class="item"><span class="txIc t-green">'+icon(x.ic)+'</span><div class="txMid"><b>'+esc(x.t)+'</b><small>'+esc(x.d)+'</small></div></div>';}).join("");
+}
+function reportCardData(){
+ var tt=totals(),m=today().slice(0,7),byCat={};
+ (state.tx||[]).forEach(function(x){if(x.type==="expense"&&String(x.date).slice(0,7)===m)byCat[x.category]=(byCat[x.category]||0)+(Number(x.amount)||0);});
+ var top=Object.keys(byCat).sort(function(a,b){return byCat[b]-byCat[a];})[0];
+ var rate=tt.mi>0?Math.round((tt.mi-tt.me)/tt.mi*100):0;
+ var grade=rate>=30?"A+":rate>=20?"A":rate>=10?"B":rate>=0?"C":"D";
+ return{month:m,income:tt.mi,expense:tt.me,left:tt.mi-tt.me,rate:rate,grade:grade,top:top,streak:streakCalc().current};
+}
+function reportCardBodyHtml(){
+ var r=reportCardData();
+ return '<div style="text-align:center;padding:10px 0"><div class="muted">'+L("মাসের রিপোর্ট কার্ড","Monthly report card")+' • '+r.month+'</div>'
+ +'<div style="font-size:56px;font-weight:900;line-height:1.1">'+r.grade+'</div>'
+ +'<p class="muted">'+L("সঞ্চয়ের হার ","Savings rate ")+r.rate+'% • 🔥 '+r.streak+L(" দিনের স্ট্রিক","-day streak")+'</p></div>'
+ +'<div class="statRow"><div><small>'+L("আয়","Income")+'</small><b class="pos">'+fmt(r.income)+'</b></div>'
+ +'<div><small>'+L("খরচ","Expense")+'</small><b class="neg">'+fmt(r.expense)+'</b></div>'
+ +'<div><small>'+L("বাকি","Left")+'</small><b>'+fmt(r.left)+'</b></div></div>'
+ +(r.top?'<p>'+L("সবচেয়ে বেশি খরচ: ","Top spending: ")+'<b>'+esc(catName(r.top))+'</b></p>':"")
+ +'<button onclick="shareReportCard()">'+icon("share")+L("রিপোর্ট কার্ড শেয়ার করো","Share report card")+'</button>';
+}
+function shareReportCard(){
+ var r=reportCardData();
+ shareText("Expat Hisab",
+  "📊 "+L("আমার মাসের রিপোর্ট কার্ড","My monthly report card")+" ("+r.month+")\n"
+  +L("গ্রেড: ","Grade: ")+r.grade+" • "+L("সঞ্চয়ের হার ","Savings rate ")+r.rate+"%\n"
+  +L("আয় ","Income ")+fmt(r.income)+" • "+L("খরচ ","Expense ")+fmt(r.expense)+" • "+L("বাকি ","Left ")+fmt(r.left)+"\n"
+  +"🔥 "+r.streak+L(" দিনের স্ট্রিক","-day streak")+"\n— Expat Hisab • "+L("নিজের হিসাব নিজের হাতে","Your money, in your own hands")+" 🩵");
+}
+function homeRetentionHtml(){
+ var st=streakCalc(),tip=smartTipsList()[0];
+ return '<div class="card"><div class="item" style="border:none;padding:0">'
+ +'<span class="txIc t-amber" style="font-size:20px">🔥</span><div class="txMid"><b>'+st.current+L(" দিনের স্ট্রিক","-day streak")+'</b>'
+ +'<small>'+esc(tip?tip.t:"")+'</small></div>'
+ +'<button class="small" onclick="homeOpen(\'streak\')">'+L("দেখো","View")+'</button></div>'
+ +'<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">'
+ +'<button class="small ghost" onclick="homeOpen(\'tips\')">💡 '+L("স্মার্ট টিপস","Smart tips")+'</button>'
+ +'<button class="small ghost" onclick="homeOpen(\'reportcard\')">📊 '+L("রিপোর্ট কার্ড","Report card")+'</button>'
+ +'<button class="small ghost" onclick="homeOpen(\'billsplit\')">🧾 '+L("বিল ভাগ","Bill split")+'</button>'
+ +'</div></div>';
+}
+
 function viewMore(){
  var screens={
   remit:[remitLabel(),remitBodyHtml],
@@ -4460,11 +4626,17 @@ function viewMore(){
   qr:[L("QR কোড","QR Code"),qrBodyHtml],
   report:[t("summary"),summaryHtml],
   smart:[L("স্মার্ট সারাংশ","Smart summary"),smartBodyHtml],
-  family:[L("পরিবারের সাথে শেয়ার","Family sharing"),familyBodyHtml]
+  family:[L("পরিবারের সাথে শেয়ার","Family sharing"),familyBodyHtml],
+  billsplit:[L("বিল ভাগ","Bill split"),billSplitBodyHtml],
+  salaryplan:[L("বেতন প্ল্যানার","Salary planner"),salaryPlanBodyHtml],
+  debtplan:[L("ঋণ মুক্তি প্ল্যান","Debt payoff plan"),debtPlanBodyHtml],
+  streak:[L("দৈনিক স্ট্রিক","Daily streak"),streakBodyHtml],
+  tips:[L("স্মার্ট টিপস","Smart tips"),tipsBodyHtml],
+  reportcard:[L("মাসের রিপোর্ট কার্ড","Monthly report card"),reportCardBodyHtml]
  };
  if(state.screen&&screens[state.screen]){
    var sc=screens[state.screen];
-   var pdfBtn=(["mess","report","smart","qr"].indexOf(state.screen)>=0)?"":svcPdfBtnHtml(state.screen);
+   var pdfBtn=(["mess","report","smart","qr","billsplit","salaryplan","debtplan","streak","tips","reportcard"].indexOf(state.screen)>=0)?"":svcPdfBtnHtml(state.screen);
    return msgHtml()+'<div class="svcPage svc-'+state.screen+'"><div class="subHead"><button class="backBtn" aria-label="'+esc(L("ফিরে যাও","Back"))+'" onclick="closeScreen()">'+icon("back")+"</button><h1>"+sc[0]+'</h1></div>'+'<div class="card">'+sc[1]()+pdfBtn+"</div></div>";
  }
  var dueCount=state.inst.filter(function(i){return !i.paid;}).length;
@@ -4481,12 +4653,23 @@ function viewMore(){
   {id:"ai",icon:"sparkles",tint:"t-purple",label:"AI Suggestions"},
   {id:"report",icon:"chart",tint:"t-teal",label:L("রিপোর্ট","Report")},
   {id:"smart",icon:"sparkles",tint:"t-green",label:L("স্মার্ট সারাংশ","Smart summary")},
-  {id:"family",icon:"users",tint:"t-indigo",label:L("পরিবার শেয়ার","Family sharing")}
+  {id:"family",icon:"users",tint:"t-indigo",label:L("পরিবার শেয়ার","Family sharing")},
+  {id:"billsplit",icon:"users",tint:"t-orange",label:L("বিল ভাগ","Bill split")},
+  {id:"salaryplan",icon:"wallet",tint:"t-green",label:L("বেতন প্ল্যানার","Salary planner")},
+  {id:"debtplan",icon:"target",tint:"t-purple",label:L("ঋণ মুক্তি প্ল্যান","Debt payoff plan")},
+  {id:"streak",icon:"check",tint:"t-amber",label:L("দৈনিক স্ট্রিক","Daily streak")},
+  {id:"tips",icon:"sparkles",tint:"t-teal",label:L("স্মার্ট টিপস","Smart tips")},
+  {id:"reportcard",icon:"chart",tint:"t-indigo",label:L("রিপোর্ট কার্ড","Report card")}
  ];
  // ===== নতুন সেবা: নতুন ফিচার এখানে যোগ করলে "নতুন" ব্যাজসহ দেখাবে =====
  // শুধু সর্বশেষ নতুন সেবা — নতুন ফিচার এলে আগেরটা সরিয়ে শুধু নতুনটা রাখতে হবে
  var NEW_SERVICES=[
-  {id:"smart",icon:"sparkles",tint:"t-green",label:L("স্মার্ট সারাংশ","Smart summary")}
+  {id:"billsplit",icon:"users",tint:"t-orange",label:L("বিল ভাগ","Bill split")},
+  {id:"salaryplan",icon:"wallet",tint:"t-green",label:L("বেতন প্ল্যানার","Salary planner")},
+  {id:"debtplan",icon:"target",tint:"t-purple",label:L("ঋণ মুক্তি প্ল্যান","Debt payoff plan")},
+  {id:"streak",icon:"check",tint:"t-amber",label:L("দৈনিক স্ট্রিক","Daily streak")},
+  {id:"tips",icon:"sparkles",tint:"t-teal",label:L("স্মার্ট টিপস","Smart tips")},
+  {id:"reportcard",icon:"chart",tint:"t-indigo",label:L("রিপোর্ট কার্ড","Report card")}
  ];
  function tile(x){
    return '<button class="tile" data-label="'+esc(x.label)+'" onclick="'+(x.action||("openScreen('"+x.id+"')"))+'"><span class="tileIc '+x.tint+'">'+icon(x.icon)+(x.badge?'<span class="tileBadge">'+x.badge+"</span>":"")+"</span><span>"+x.label+"</span></button>";
