@@ -2325,8 +2325,8 @@ function messReportPdfData(){
      var spent=exps.filter(function(d){return d.spent_by===m.id||d.spent_by===m.name;})
        .reduce(function(a,d){return a+(Number(d.amount)||0);},0);
      var mShare=_ms.shares[m.id]!=null?_ms.shares[m.id]:share;
-     var bal=dep+spent-mShare;
-     return {l:m.name||"",sub:L("জমা ","Deposited ")+fmt(dep)+" • "+L("বাজার করেছে ","Bazaar by them ")+fmt(spent)+" • "+L("খরচের ভাগ ","Share ")+fmt(mShare)+(_ms.totalMeals?" • 🍽️ "+(_ms.counts[m.id]||0)+" "+L("মিল","meals"):""),
+     var bal=dep-mShare; /* bazaar paid from deposits: shopper gets no extra credit */
+     return {l:m.name||"",sub:L("জমা ","Deposited ")+fmt(dep)+" • "+L("বাজার করেছে (জমা থেকে) ","Bazaar by them (from deposits) ")+fmt(spent)+" • "+L("খরচের ভাগ ","Share ")+fmt(mShare)+(_ms.totalMeals?" • 🍽️ "+(_ms.counts[m.id]||0)+" "+L("মিল","meals"):""),
        r:(bal>=0?L("ফেরত পাবে ","Refund "):L("আরো দেবে ","Due "))+fmt(Math.abs(bal)),
        tone:bal>=0?"pos":"neg"};})
      .concat((function(){
@@ -2357,6 +2357,7 @@ function messReportPdfData(){
    {label:L("মোট বাজার","Total bazaar"),value:fmt(totalExp),tone:"neg"},
    {label:L("বাকি","Remaining"),value:fmt(totalDep-totalExp),tone:(totalDep-totalExp)>=0?"pos":"neg"}],
   note:L("সদস্য: ","Members: ")+count+" • "+L("জনপ্রতি খরচ: ","Share per member: ")+fmt(share)+" • "+
+       L("ফেরত/বাকি = জমা − ভাগ (বাজার জমা থেকে, আলাদা ক্রেডিট নয়)","Refund/due = deposit − share (bazaar paid from deposits, no extra credit)")+" • "+
        L("রিপোর্ট তৈরি: ","Generated: ")+today(),
   sections:sections
  };
@@ -2387,6 +2388,22 @@ function shareMessReportPdf(){sharePdf(messReportPdfData,{
            "Review and share member deposits, bazaar costs, per-person shares and balances/refunds")});}
 
 var pdfPendingData=null;
+var pdfPreviewHistoryPushed=false,pdfPreviewPopSuppress=false;
+function pushPdfPreviewHistory(){
+ if(pdfPreviewHistoryPushed)return;
+ try{history.pushState({ehPdfPreview:true},"");pdfPreviewHistoryPushed=true;}catch(e){}
+}
+function unwindPdfPreviewHistory(fromPop){
+ if(!pdfPreviewHistoryPushed)return;
+ pdfPreviewHistoryPushed=false;
+ if(fromPop)return;
+ pdfPreviewPopSuppress=true;
+ try{history.back();}catch(e){pdfPreviewPopSuppress=false;}
+}
+window.addEventListener("popstate",function(){
+ if(pdfPreviewPopSuppress){pdfPreviewPopSuppress=false;return;}
+ if(document.getElementById("pdfPreview"))closePdfPreview(true);
+});
 function pdfTemplate(){try{return localStorage.getItem("eh_pdf_template")||"premium";}catch(e){return "premium";}}
 function setPdfTemplate(t){try{localStorage.setItem("eh_pdf_template",t);}catch(e){}
  if(pdfPendingData){pdfPendingData.template=t;renderPdfPreview();}}
@@ -2431,7 +2448,7 @@ function sharePdf(makeData,meta){
 }
 function renderPdfPreview(){
  var d=pdfPendingData;if(!d)return;
- var old=document.getElementById("pdfPreview");if(old)old.remove();
+ var old=document.getElementById("pdfPreview");var pdfPreviewIsNew=!old;if(old)old.remove();
  var tpl=d.template||"premium";
  var headBg=tpl==="premium"?"linear-gradient(135deg,#052e22,#0b7a55)":tpl==="minimal"?"#fff":"#f4f8f5";
  var headInk=tpl==="premium"?"#fff":"#1c2620";
@@ -2461,13 +2478,13 @@ function renderPdfPreview(){
    '<div style="font-weight:900;margin-bottom:8px">'+esc(L("PDF টেমপ্লেট বেছে নাও","Choose a PDF template"))+'</div>'+
    '<div style="display:flex;gap:8px">'+tplBtn("premium","👑 "+L("প্রিমিয়াম","Premium"))+tplBtn("classic","📄 "+L("ক্লাসিক","Classic"))+tplBtn("minimal","◻️ "+L("মিনিমাল","Minimal"))+'</div>'+
    '<div style="display:flex;gap:8px;margin-top:12px">'+
-    '<button onclick="closePdfPreview()" style="flex:1;padding:13px;border-radius:14px;border:1px solid #cfd8d2;background:transparent;color:inherit;font-weight:800;cursor:pointer">'+esc(L("বন্ধ করো","Close"))+'</button>'+
     '<button onclick="printPdfPreview()" style="flex:1;padding:13px;border-radius:14px;border:1px solid #0b7a55;background:transparent;color:#0b7a55;font-weight:800;cursor:pointer">🖨️ '+esc(L("প্রিন্ট / সেভ","Print / Save"))+'</button>'+
     '<button onclick="confirmSharePdf()" style="flex:1.4;padding:13px;border-radius:14px;border:0;background:linear-gradient(135deg,#0b7a55,#0a5c40);color:#fff;font-weight:900;cursor:pointer">📤 '+esc(L("PDF শেয়ার করো","Share PDF"))+'</button>'+
    '</div></div></div>';
  document.body.appendChild(el);
+ if(pdfPreviewIsNew)pushPdfPreviewHistory();
 }
-function closePdfPreview(){var el=document.getElementById("pdfPreview");if(el)el.remove();pdfPendingData=null;}
+function closePdfPreview(fromPop){var el=document.getElementById("pdfPreview");if(el)el.remove();pdfPendingData=null;unwindPdfPreviewHistory(fromPop);}
 function printPdfPreview(){
  var d=pdfPendingData;if(!d)return;
  var secs=(d.sections||[]).map(function(sec){
@@ -2515,7 +2532,7 @@ function confirmSharePdf(){
    showMsg(L("PDF বানানো যায়নি 😔 আবার রিপোর্ট বাটনে চাপ দাও।","Could not create the PDF 😔 Tap the report button again."));
  }
 }
-function closePdfPreviewKeep(){var el=document.getElementById("pdfPreview");if(el)el.remove();}
+function closePdfPreviewKeep(){var el=document.getElementById("pdfPreview");if(el)el.remove();unwindPdfPreviewHistory(false);}
 
 var WEB_LINK="https://muse.ai/s/expat-expense-tracker-xpa7jaxtxtjoxel/IH3EdBRghyIZiWiy-PpFtsnT5UMUcbFJa-N5i16O0aw";
 var latestApkUrl="";try{latestApkUrl=localStorage.getItem("eh_latest_apk_url")||"";if(!validApkUrl(latestApkUrl))latestApkUrl="";}catch(e){}
@@ -2658,12 +2675,20 @@ function addMessExpense(){if(state.busy)return;
 
 function mealCounts(month){try{return JSON.parse(localStorage.getItem("eh_meal_counts_"+month)||"{}");}catch(e){return{};}}
 function setMealCount(month,id,delta){var c=mealCounts(month);c[id]=Math.max(0,(Number(c[id])||0)+delta);try{localStorage.setItem("eh_meal_counts_"+month,JSON.stringify(c));}catch(e){}render();}
+function messShareAmounts(totalExp,members){
+ /* Equal split in whole cents: shares always sum exactly to total bazaar,
+    so member balances (deposit - share) sum exactly to remaining. */
+ var out={},count=members.length;
+ if(!count)return out;
+ var cents=Math.round((Number(totalExp)||0)*100);
+ var base=Math.floor(cents/count),extra=cents-base*count;
+ members.forEach(function(m,i){out[m.id]=(base+(i<extra?1:0))/100;});
+ return out;
+}
 function messShares(month,totalExp,members){
  /* MD rule: mess is ALWAYS equal split. Meal-count data is kept but never changes shares. */
  var c={};try{c=mealCounts(month)||{};}catch(e){}
- var out={},each=members.length?totalExp/members.length:0;
- members.forEach(function(m){out[m.id]=each;});
- return{shares:out,totalMeals:0,counts:c};
+ return{shares:messShareAmounts(totalExp,members),totalMeals:0,counts:c};
 }
 function messClosedMap(){try{return JSON.parse(localStorage.getItem(userKey("eh_mess_closed"))||"{}");}catch(e){return {};}}
 function messIsClosed(month){return !!messClosedMap()[month];}
@@ -2694,6 +2719,7 @@ function messHtml(){
  h+='<label>'+L("মাস","Month")+'</label><input type="month" value="'+esc(month)+'" onchange="if(/^\\d{4}-\\d{2}$/.test(this.value)){state.messMonth=this.value;render();}">';
  h+='<div class="statRow" style="margin-top:6px"><div><small>'+L("মোট জমা","Total deposits")+'</small><b class="pos">'+fmt(totalDep)+"</b></div><div><small>"+L("মোট বাজার","Total bazaar")+'</small><b class="neg">'+fmt(totalExp)+"</b></div><div><small>"+L("বাকি","Remaining")+"</small><b>"+fmt(totalDep-totalExp)+"</b></div></div>";
  h+='<p class="muted">'+L("সদস্য: ","Members: ")+count+" • "+L("জনপ্রতি খরচ: ","Share per member: ")+fmt(share)+(_ms.totalMeals?" • 🍽️ "+L("মিল অনুযায়ী ভাগ","split by meals"):" • "+L("সমান ভাগ","equal split"))+"</p>";
+ h+='<p class="muted">'+L("হিসাবের নিয়ম: বাজার জমার টাকা থেকে ধরা হয়, তাই ফেরত/বাকি = জমা − জনপ্রতি ভাগ। নিজের পকেট থেকে বাজার করলে ওই টাকা জমা হিসেবে যোগ করো।","How it works: bazaar is paid from deposits, so refund/due = deposit − share. If you paid bazaar from your own pocket, add that amount as a deposit.")+"</p>";
  if(messIsClosed(month)){
   h+='<div class="card" style="padding:14px 16px"><b>🔒 '+L("এই মাস ক্লোজ করা হয়েছে","This month is closed")+'</b><p class="muted" style="margin:6px 0">'+
    L("বাকি ","Remaining ")+fmt(totalDep-totalExp)+" • "+L("পরের মাসে নিয়ে যাও। নতুন জমা/বাজার এই মাসে যোগ হবে না।","carry it to next month. No new deposits/bazaar for this month.")+'</p>'+
@@ -2706,7 +2732,7 @@ function messHtml(){
  h+='<div class="statRow" style="margin:8px 0"><div><small>🍽️ '+L("প্রতি মিল খরচ","Cost per meal")+'</small><b>'+fmt(_perMeal)+'</b></div><div><small>'+L("প্রতিদিন জনপ্রতি","Per person / day")+'</small><b>'+fmt(_perDay)+'</b></div><div><small>'+L("দিন গেছে","Days so far")+'</small><b>'+_elapsed+"</b></div></div>";
  if(count&&totalDep-totalExp<share)h+='<div class="warnBox">⚠️ '+L("মেসের টাকা প্রায় শেষ — জমা দিতে বলো সবাইকে।","Mess fund is almost empty — ask everyone to deposit.")+"</div>";
  if(count){
-  var _bals=state.messMembers.map(function(m){var dep=deps.filter(function(d){return d.member_id===m.id;}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);var spent=exps.filter(function(d){return d.spent_by===m.id||d.spent_by===m.name;}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);return{name:m.name,bal:dep+spent-(_ms.shares[m.id]!=null?_ms.shares[m.id]:share)};});
+  var _bals=state.messMembers.map(function(m){var dep=deps.filter(function(d){return d.member_id===m.id;}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);var spent=exps.filter(function(d){return d.spent_by===m.id||d.spent_by===m.name;}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);return{name:m.name,bal:dep-(_ms.shares[m.id]!=null?_ms.shares[m.id]:share)};});
   var _due=_bals.filter(function(x){return x.bal<-0.5;}),_ref=_bals.filter(function(x){return x.bal>0.5;});
   if(_due.length&&_ref.length)h+='<div class="card" style="padding:14px 16px"><b>🤝 '+L("হিসাব মেলানো","Settlement")+"</b>"+_due.map(function(x){return '<div class="muted"><b>'+esc(x.name)+"</b> "+L("আরো দেবে","owes")+" "+fmt(Math.abs(x.bal))+"</div>";}).join("")+_ref.map(function(x){return '<div class="muted"><b>'+esc(x.name)+"</b> "+L("ফেরত পাবে","gets back")+" "+fmt(x.bal)+"</div>";}).join("")+"</div>";
  }
@@ -2716,8 +2742,8 @@ function messHtml(){
    var dep=deps.filter(function(d){return d.member_id===m.id;}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);
    var spent=exps.filter(function(d){return d.spent_by===m.id||d.spent_by===m.name;}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);
    var mShare=_ms.shares[m.id]!=null?_ms.shares[m.id]:share;
-   var bal=dep+spent-mShare;
-   var _pct=mShare>0?Math.min(100,Math.round((dep+spent)/mShare*100)):100;
+   var bal=dep-mShare;
+   var _pct=mShare>0?Math.min(100,Math.round(dep/mShare*100)):100;
    return '<div class="item"><div style="flex:1"><b>'+esc(m.name)+'</b><div class="muted">'+L("জমা ","Deposited ")+fmt(dep)+" • "+L("খরচের ভাগ ","Share ")+fmt(share)+'</div><div class="bar"><i style="width:'+_pct+'%;'+(bal<0?"background:var(--red)":"")+'"></i></div></div><div class="amt '+(bal>=0?"pos":"neg")+'">'+(bal>=0?L("ফেরত পাবে ","Refund "):L("আরো দেবে ","Due "))+fmt(Math.abs(bal))+'</div><button class="iconbtn" onclick="delRow(\'mess_members\',\''+jsq(m.id)+'\')">'+icon("trash")+'</button></div>';
  }).join(""):'<p class="muted">'+L("এখনো সদস্য নেই — ৩/৫/১০ জন যারা একসাথে খাও, তাদের নাম যোগ করো।","No members yet — add everyone who eats together.")+"</p>";
  h+='<div class="row"><input id="mmName" placeholder="'+L("নতুন সদস্যের নাম","New member name")+'"><button class="small ghost" onclick="pickContact(\'mmName\')">'+icon("users")+L("কন্টাক্ট","Contacts")+'</button><button class="small" onclick="addMessMember()">+ '+L("সদস্য","Member")+"</button></div>";
@@ -5859,7 +5885,7 @@ function viewNotifications(){
 }
 
 /* ---- অ্যাপ আপডেট: Supabase app_updates টেবিল থেকে সর্বশেষ ভার্সন দেখে ---- */
-var APP_VERSION_CODE_FALLBACK=82, APP_VERSION_NAME_FALLBACK="12.0";
+var APP_VERSION_CODE_FALLBACK=83, APP_VERSION_NAME_FALLBACK="12.1";
 var updateInfo=null, updateDismissed=false, updateLastCheck=0, updateChecking=false;
 function appVersionCode(){try{if(window.AndroidBridge&&AndroidBridge.getVersionCode){var v=AndroidBridge.getVersionCode();if(v>0)return v;}}catch(e){}return APP_VERSION_CODE_FALLBACK;}
 function appVersionName(){try{if(window.AndroidBridge&&AndroidBridge.getVersionName){var v=AndroidBridge.getVersionName();if(v)return v;}}catch(e){}return APP_VERSION_NAME_FALLBACK;}
@@ -6767,6 +6793,7 @@ window.__setTheme=function(theme){
  if(theme==="dark"||theme==="light")document.documentElement.setAttribute("data-theme",theme);
 };
 window.__handleBack=function(){
+ if(document.getElementById("pdfPreview")){closePdfPreview();return true;}
  var ov=document.getElementById("countrySheetOverlay");
  if(ov){closeCountryPicker();return true;}
  var upd=document.getElementById("updateOverlay");
@@ -7384,10 +7411,11 @@ function ehMessMonthCalc(month){
  var totalDep=deps.reduce(function(a,d){return a+num(d.amount);},0);
  var totalExp=exps.reduce(function(a,d){return a+num(d.amount);},0);
  var members=state.messMembers||[],share=members.length?totalExp/members.length:0;
+ var shareMap=(typeof messShareAmounts==="function")?messShareAmounts(totalExp,members):{};
  return{deps:deps,exps:exps,totalDep:totalDep,totalExp:totalExp,members:members,share:share,
   bal:function(m){var dep=deps.filter(function(d){return d.member_id===m.id;}).reduce(function(a,d){return a+num(d.amount);},0);
    var spent=exps.filter(function(d){return d.spent_by===m.id||d.spent_by===m.name;}).reduce(function(a,d){return a+num(d.amount);},0);
-   return{dep:dep,spent:spent,bal:dep+spent-share};}};
+   return{dep:dep,spent:spent,bal:dep-(shareMap[m.id]!=null?shareMap[m.id]:share)};}};
 }
 var _messHtml=window.messHtml;
 window.messHtml=function(){
@@ -7449,9 +7477,9 @@ window.ehMessMemberPdf=function(id){
   [{heading:L("হিসাব","Account"),total:"",empty:"",rows:[
     {l:L("আগের মাস থেকে আনা","Carried from previous month"),r:fmt(pb.bal),tone:pb.bal>=0?"pos":"neg"},
     {l:L("এই মাসে জমা","Deposited this month"),r:fmt(b.dep),tone:"pos"},
-    {l:L("নিজে বাজার করেছে","Bazaar spent by them"),r:fmt(b.spent),tone:"pos"},
+    {l:L("বাজার করেছে","Bazaar spent by them"),sub:L("জমার টাকা থেকে — আলাদা ক্রেডিট নয়, নিজের পকেট থেকে হলে জমা হিসেবে যোগ করো","Paid from deposits — not an extra credit; if from own pocket, add it as a deposit"),r:fmt(b.spent),tone:"muted"},
     {l:L("সমান ভাগের খরচ","Equal share of expense"),r:fmt(c.share),tone:"neg"},
-    {l:L("শেষ ব্যালেন্স","Final balance"),r:fmt(b.bal),tone:b.bal>=0?"pos":"neg",bold:true}]}]);},
+    {l:L("শেষ ব্যালেন্স (জমা − ভাগ)","Final balance (deposit − share)"),r:fmt(b.bal),tone:b.bal>=0?"pos":"neg",bold:true}]}]);},
   {service:L("মিল/মেস সেবা","Mess service"),purpose:L("একজন সদস্যের মেস হিসাব","One member mess account")});
 };
 var _messPdf=window.messReportPdfData;
