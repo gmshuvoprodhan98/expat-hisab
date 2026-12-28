@@ -4149,7 +4149,8 @@ function viewProfile(){
    panel("psSecurity",securityHtml())+
    rowToggle("psPass","shield",L("পাসওয়ার্ড আপডেট","Update Password"),"")+panel("psPass",passPanel));
  /* My Information */
- var privacyBody='<p class="psNote">'+L("তোমার হিসাব শুধু তোমার অ্যাকাউন্টেই থাকে। মেসেজ/নোটিফিকেশন থেকে অটো হিসাব ফোনেই পড়া হয়, কোথাও আপলোড হয় না। নিজের ডাটা চাইলে অ্যাকাউন্ট ম্যানেজ থেকে CSV নামিয়ে নিতে পারো।","Your data stays in your own account. Auto entries from messages/notifications are read only on your phone and never uploaded. Download your data as CSV from Account Manage anytime.")+"</p>";
+ var privacyBody='<p class="psNote">'+L("তোমার হিসাব শুধু তোমার অ্যাকাউন্টেই থাকে। মেসেজ/নোটিফিকেশন থেকে অটো হিসাব ফোনেই পড়া হয়, কোথাও আপলোড হয় না। নিজের ডাটা চাইলে অ্যাকাউন্ট ম্যানেজ থেকে CSV নামিয়ে নিতে পারো।","Your data stays in your own account. Auto entries from messages/notifications are read only on your phone and never uploaded. Download your data as CSV from Account Manage anytime.")+"</p>"
+   +'<p class="psNote"><a href="https://gmshuvoprodhan98.github.io/expat-hisab/privacy.html" target="_blank" rel="noopener">'+L("সম্পূর্ণ প্রাইভেসি পলিসি","Full Privacy Policy")+'</a> · <a href="https://gmshuvoprodhan98.github.io/expat-hisab/delete-account.html" target="_blank" rel="noopener">'+L("অ্যাকাউন্ট মোছার নিয়ম","How to delete your account")+"</a></p>";
  var termsBody='<p class="psNote">'+L("Expat Hisab শুধু হিসাব রাখার সেবা — এখানে টাকা পাঠানো বা ব্যাংকিং হয় না। হিসাবের তথ্য ঠিক রাখার দায়িত্ব ব্যবহারকারীর। সেবা সম্পর্কে জানতে কাস্টমার সার্ভিসে যোগাযোগ করো।","Expat Hisab is an accounting service only — no money transfer or banking happens here. Keeping entries accurate is the user's responsibility. Contact customer service for help.")+"</p>";
  h+=group(L("আমার তথ্য","My Information"),
    rowToggle("myinfo","user",L("ব্যক্তিগত তথ্য","Personal Information"),esc(profileName()||""))+panel("myinfo",myInfo)+
@@ -4694,6 +4695,7 @@ var updateInfo=null, updateDismissed=false, updateLastCheck=0, updateChecking=fa
 function appVersionCode(){try{if(window.AndroidBridge&&AndroidBridge.getVersionCode){var v=AndroidBridge.getVersionCode();if(v>0)return v;}}catch(e){}return APP_VERSION_CODE_FALLBACK;}
 function appVersionName(){try{if(window.AndroidBridge&&AndroidBridge.getVersionName){var v=AndroidBridge.getVersionName();if(v)return v;}}catch(e){}return APP_VERSION_NAME_FALLBACK;}
 function checkForUpdate(manual){if(!window.AndroidBridge){if(manual)showMsg(L("ওয়েব ভার্সন সবসময় আপডেট থাকে 🩵","The web version is always up to date 🩵"),"ok");return Promise.resolve(false);}
+ if(window.EH_STORE_BUILD){if(manual)showMsg(L("আপডেট স্টোর থেকেই আসবে 🩵","Updates arrive through the store 🩵"),"ok");return Promise.resolve(false);}
  if(updateChecking){if(manual)showMsg(L("আপডেট চেক হচ্ছে…","Checking for updates…"),"ok");return Promise.resolve(false);}
  if(!navigator.onLine){if(manual)showMsg(L("ইন্টারনেট নেই — সংযোগ দিয়ে আবার চেষ্টা করো।","No internet — connect and try again."));return Promise.resolve(false);}
  updateChecking=true;updateLastCheck=Date.now();
