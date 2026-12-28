@@ -1,8 +1,13 @@
-const CACHE="expat-hisab-v3";
-self.addEventListener("install",e=>{self.skipWaiting();});
+const CACHE="expat-hisab-v5";
+const PRECACHE=["./","./index.html","./manifest.webmanifest","./logo.png","./icon-192.png","./apple-touch-icon.png","./icon.svg"];
+self.addEventListener("install",e=>{e.waitUntil((async()=>{
+  const cache=await caches.open(CACHE);
+  await Promise.allSettled(PRECACHE.map(u=>cache.add(u)));
+  await self.skipWaiting();
+})());});
 self.addEventListener("activate",e=>{e.waitUntil((async()=>{
   const keys=await caches.keys();
-  await Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)));
+  await Promise.all(keys.filter(k=>k.startsWith("expat-hisab-")&&k!==CACHE).map(k=>caches.delete(k)));
   await self.clients.claim();
 })());});
 self.addEventListener("fetch",e=>{
