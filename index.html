@@ -4516,7 +4516,53 @@ function salaryPlanBodyHtml(){
  +row("spSave",L("সঞ্চয়","Savings"),plan.save)
  +row("spFun",L("নিজের খরচ / আনন্দ","Personal / fun"),plan.fun)
  +'<p class="muted">'+L("সব মিলিয়ে ১০০% হতে হবে।","Percentages must add up to 100%.")+'</p>'
- +'<button onclick="saveSalaryPlan()">'+L("প্ল্যান সেভ করো","Save plan")+'</button>';
+ +'<button onclick="saveSalaryPlan()">'+L("প্ল্যান সেভ করো","Save plan")+'</button>'
+ +'<div class="shareRow"><button class="ghost" onclick="shareSalaryPlanPdf()">'+icon("chart")+L("প্ল্যানের PDF রিপোর্ট","PDF report of the plan")+'</button></div>';
+}
+function salaryPlanCurrent(){
+ var salEl=document.getElementById("spSalary");
+ if(salEl){
+  function pct(id){return Math.max(0,Math.min(100,parseInt(document.getElementById(id).value,10)||0));}
+  return{salary:parseAmt(salEl.value),needs:pct("spNeeds"),family:pct("spFamily"),save:pct("spSave"),fun:pct("spFun")};
+ }
+ var plan=ehLocal("eh_salary_plan",{salary:0,needs:50,family:20,save:20,fun:10});
+ if(!plan.salary)plan.salary=totals().mi||0;
+ return plan;
+}
+function salaryPlanPdfData(){
+ var plan=salaryPlanCurrent(),sal=plan.salary||0;
+ var parts=[
+  {label:L("প্রয়োজন (ভাড়া, খাবার, যাতায়াত)","Needs (rent, food, transport)"),pct:plan.needs},
+  {label:L("পরিবার / দেশে পাঠানো","Family / send home"),pct:plan.family},
+  {label:L("সঞ্চয়","Savings"),pct:plan.save},
+  {label:L("নিজের খরচ / আনন্দ","Personal / fun"),pct:plan.fun}];
+ var sum=parts.reduce(function(s,x){return s+x.pct;},0);
+ var rows=parts.map(function(x){
+  return{l:x.label,sub:x.pct+"%",r:fmt(sal*x.pct/100),bar:sum?x.pct/sum:0};});
+ rows.push({l:L("মোট বেতন","Total salary"),sub:sum+"%",r:fmt(sal*sum/100),tone:"pos",bold:true});
+ return svcPdfBase(L("বেতন প্ল্যানার রিপোর্ট","Salary Planner Report"),
+  L("বেতন এলেই ভাগ করে ফেলো","Plan your salary the day it arrives"),
+  "ExpatHisab-Salary-Plan-"+today()+".pdf",
+  [{label:L("বেতন","Salary"),value:fmt(sal),tone:"pos"},
+   {label:L("সঞ্চয়","Savings"),value:fmt(sal*plan.save/100)+" ("+plan.save+"%)",tone:"pos"},
+   {label:L("পরিবার / দেশে পাঠানো","Family / send home"),value:fmt(sal*plan.family/100)+" ("+plan.family+"%)"}],
+  [{heading:L("বেতনের ভাগ","Salary split"),total:fmt(sal),
+    empty:L("বেতনের পরিমাণ লেখো।","Enter your salary amount."),rows:sal>0?rows:[]},
+   {heading:L("প্ল্যানের সারাংশ","Plan summary"),total:"",empty:"",rows:[
+    {l:L("বেতন","Salary"),r:fmt(sal),tone:"pos",bold:true},
+    {l:L("সব মিলিয়ে","Total split"),r:sum+"%",tone:sum===100?"pos":"neg",bold:true},
+    {l:L("সঞ্চয়ে যাবে","Goes to savings"),r:fmt(sal*plan.save/100),tone:"pos"}]}],
+  L("রিপোর্ট তৈরি: ","Generated: ")+today());
+}
+function shareSalaryPlanPdf(){
+ var plan=salaryPlanCurrent();
+ if(!(plan.salary>0)){showMsg(L("বেতনের পরিমাণ লেখো।","Enter your salary amount."));return;}
+ var sum=plan.needs+plan.family+plan.save+plan.fun;
+ if(sum!==100){showMsg(L("সব মিলিয়ে এখন ","Total is now ")+sum+"% — "+L("১০০% করো।","make it 100%."));return;}
+ sharePdf(salaryPlanPdfData,{
+  service:L("বেতন প্ল্যানার সেবা","Salary planner service"),
+  purpose:L("বেতন, শতাংশ অনুযায়ী ভাগ আর প্রতিটি খাতে কত টাকা যাবে তার প্ল্যান দেখা ও শেয়ার করা",
+            "Review and share the salary, percentage split and amount for each part of the plan")});
 }
 function saveSalaryPlan(){
  var sal=parseAmt(document.getElementById("spSalary").value);
@@ -4546,6 +4592,7 @@ function debtPlanBodyHtml(){
  if(items.length)h+='<h3>'+L("শোধের ক্রম (ছোট থেকে বড়)","Payoff order (smallest first)")+'</h3>'+items.map(function(x,i){
    return '<div class="item"><div><b>'+(i+1)+'. '+esc(x.title)+'</b></div><div class="amt">'+fmt(x.amount)+'</div></div>';}).join("");
  else h+='<p class="empty">'+L("কোনো দেনা/কিস্তি বাকি নেই — অভিনন্দন! 🎉","No debts or instalments due — congratulations! 🎉")+'</p>';
+ h+='<div class="shareRow"><button class="ghost" onclick="shareDebtPlanPdf()">'+icon("chart")+L("প্ল্যানের PDF রিপোর্ট","PDF report of the plan")+'</button></div>';
  return h;
 }
 function saveDebtMonthly(){
@@ -4590,7 +4637,8 @@ function reportCardBodyHtml(){
  +'<div><small>'+L("খরচ","Expense")+'</small><b class="neg">'+fmt(r.expense)+'</b></div>'
  +'<div><small>'+L("বাকি","Left")+'</small><b>'+fmt(r.left)+'</b></div></div>'
  +(r.top?'<p>'+L("সবচেয়ে বেশি খরচ: ","Top spending: ")+'<b>'+esc(catName(r.top))+'</b></p>':"")
- +'<button onclick="shareReportCard()">'+icon("share")+L("রিপোর্ট কার্ড শেয়ার করো","Share report card")+'</button>';
+ +'<div class="shareRow"><button onclick="shareReportCard()">'+icon("share")+L("রিপোর্ট কার্ড শেয়ার করো","Share report card")+'</button>'
+ +'<button class="ghost" onclick="shareReportCardPdf()">'+icon("chart")+L("PDF রিপোর্ট","PDF report")+'</button></div>';
 }
 function shareReportCard(){
  var r=reportCardData();
@@ -4600,6 +4648,70 @@ function shareReportCard(){
   +L("আয় ","Income ")+fmt(r.income)+" • "+L("খরচ ","Expense ")+fmt(r.expense)+" • "+L("বাকি ","Left ")+fmt(r.left)+"\n"
   +"🔥 "+r.streak+L(" দিনের স্ট্রিক","-day streak")+"\n— Expat Hisab • "+L("নিজের হিসাব নিজের হাতে","Your money, in your own hands")+" 🩵");
 }
+
+function reportCardPdfData(){
+ var r=reportCardData(),byCat={},byCatInc={};
+ (state.tx||[]).forEach(function(x){if(String(x.date).slice(0,7)!==r.month)return;
+  if(x.type==="expense")byCat[x.category]=(byCat[x.category]||0)+(Number(x.amount)||0);
+  else byCatInc[x.category]=(byCatInc[x.category]||0)+(Number(x.amount)||0);});
+ function catRows(map,total,tone){return Object.keys(map).sort(function(a,b){return map[b]-map[a];}).map(function(k){
+  var pct=total?Math.round(map[k]/total*100):0;
+  return {l:catName(k),sub:pct+"%",r:fmt(map[k]),tone:tone,bar:total?map[k]/total:0};});}
+ return svcPdfBase(L("মাসের রিপোর্ট কার্ড","Monthly Report Card"),
+  (typeof reportMonthLabel==="function"?reportMonthLabel(r.month):r.month),
+  "ExpatHisab-Report-Card-"+r.month+".pdf",
+  [{label:L("আয়","Income"),value:fmt(r.income),tone:"pos"},
+   {label:L("খরচ","Expense"),value:fmt(r.expense),tone:"neg"},
+   {label:L("বাকি","Left"),value:fmt(r.left),tone:r.left>=0?"pos":"neg"}],
+  [{heading:L("রিপোর্ট কার্ডের সারাংশ","Report card summary"),total:L("গ্রেড ","Grade ")+r.grade,empty:"",rows:[
+    {l:L("গ্রেড","Grade"),r:r.grade,bold:true},
+    {l:L("সঞ্চয়ের হার","Savings rate"),r:r.rate+"%",tone:r.rate>=20?"pos":r.rate>=0?"":"neg"},
+    {l:L("দৈনিক স্ট্রিক","Daily streak"),r:r.streak+L(" দিন"," days")},
+    ...(r.top?[{l:L("সবচেয়ে বেশি খরচ","Top spending"),sub:catName(r.top),r:fmt(byCat[r.top]||0),tone:"neg"}]:[])]},
+   {heading:L("খরচ কোন খাতে গেছে","Where the money went"),total:fmt(r.expense),
+    empty:L("এই মাসে খরচ নেই","No expenses this month"),rows:catRows(byCat,r.expense,"neg")},
+   {heading:L("আয় কোথা থেকে এসেছে","Where income came from"),total:fmt(r.income),
+    empty:L("এই মাসে আয় নেই","No income this month"),rows:catRows(byCatInc,r.income,"pos")}],
+  L("রিপোর্ট তৈরি: ","Generated: ")+today());
+}
+function shareReportCardPdf(){sharePdf(reportCardPdfData,{
+ service:L("মাসের রিপোর্ট কার্ড সেবা","Monthly report card service"),
+ purpose:L("এই মাসের গ্রেড, সঞ্চয়ের হার, আয়-খরচ ও খাত অনুযায়ী খরচের রিপোর্ট দেখা ও শেয়ার করা",
+           "Review and share this month's grade, savings rate, income, expenses and category breakdown"),
+ period:reportCardData().month});}
+function debtPlanPdfData(){
+ var items=[];
+ (state.debts||[]).forEach(function(d){if(!d.settled&&d.kind!=="receivable")items.push({title:d.person||d.name||d.title||L("দেনা","Debt"),amount:Number(d.amount)||0});});
+ (state.inst||[]).forEach(function(i){if(!i.paid)items.push({title:i.title||L("কিস্তি","Instalment"),amount:Number(i.amount)||0,sub:i.due_date?(L("শেষ তারিখ ","Due ")+i.due_date):""});});
+ items=items.filter(function(x){return x.amount>0;}).sort(function(a,b){return a.amount-b.amount;});
+ var total=items.reduce(function(s,x){return s+x.amount;},0);
+ var monthly=ehLocal("eh_debt_monthly",0);
+ var months=(monthly>0&&total>0)?Math.ceil(total/monthly):0;
+ var cum=0;
+ var rows=items.map(function(x,i){cum+=x.amount;
+  var doneIn=monthly>0?Math.ceil(cum/monthly):0;
+  return {l:(i+1)+". "+x.title,
+   sub:[x.sub||"",monthly>0?L("আনুমানিক শেষ: ","Estimated done in: ")+doneIn+L(" মাসে"," months"):""].filter(Boolean).join(" • "),
+   r:fmt(x.amount),tone:"neg",bar:total?x.amount/total:0};});
+ return svcPdfBase(L("ঋণ মুক্তি প্ল্যান রিপোর্ট","Debt Payoff Plan Report"),
+  L("ছোট ঋণ আগে — একে একে সব শেষ","Smallest debt first — one by one, all cleared"),
+  "ExpatHisab-Debt-Plan-"+today()+".pdf",
+  [{label:L("মোট দেনা+কিস্তি","Total debts + instalments"),value:fmt(total),tone:"neg"},
+   {label:L("প্রতি মাসে দেবে","Monthly payment"),value:monthly>0?fmt(monthly):"—",tone:"pos"},
+   {label:L("ঋণমুক্ত হতে","Debt-free in"),value:months?months+L(" মাস"," months"):"—",tone:"pos"}],
+  [{heading:L("শোধের ক্রম (ছোট থেকে বড়)","Payoff order (smallest first)"),total:fmt(total),
+    empty:L("কোনো দেনা/কিস্তি বাকি নেই — অভিনন্দন! 🎉","No debts or instalments due — congratulations! 🎉"),rows:rows},
+   {heading:L("প্ল্যানের সারাংশ","Plan summary"),total:"",empty:"",rows:[
+    {l:L("মোট দেনা+কিস্তি","Total debts + instalments"),r:fmt(total),tone:"neg",bold:true},
+    {l:L("কয়টি","Count"),r:String(items.length)},
+    {l:L("প্রতি মাসে দেবে","Monthly payment"),r:monthly>0?fmt(monthly):L("প্ল্যান বানাও বাটনে মাসের টাকা দাও","Set a monthly amount in the plan"),tone:"pos"},
+    {l:L("ঋণমুক্ত হতে লাগবে","Time to debt-free"),r:months?months+L(" মাস"," months"):"—",tone:"pos",bold:true}]}],
+  L("রিপোর্ট তৈরি: ","Generated: ")+today());
+}
+function shareDebtPlanPdf(){sharePdf(debtPlanPdfData,{
+ service:L("ঋণ মুক্তি প্ল্যান সেবা","Debt payoff plan service"),
+ purpose:L("দেনা ও কিস্তির শোধের ক্রম, মাসিক কিস্তি আর ঋণমুক্ত হওয়ার আনুমানিক সময়ের প্ল্যান দেখা ও শেয়ার করা",
+           "Review and share the debt and instalment payoff order, monthly payment and estimated debt-free timeline")});}
 function homeRetentionHtml(){
  var st=streakCalc(),tip=smartTipsList()[0];
  return '<div class="card"><div class="item" style="border:none;padding:0">'
@@ -4874,7 +4986,7 @@ function viewNotifications(){
 }
 
 /* ---- অ্যাপ আপডেট: Supabase app_updates টেবিল থেকে সর্বশেষ ভার্সন দেখে ---- */
-var APP_VERSION_CODE_FALLBACK=77, APP_VERSION_NAME_FALLBACK="10.2";
+var APP_VERSION_CODE_FALLBACK=78, APP_VERSION_NAME_FALLBACK="10.3";
 var updateInfo=null, updateDismissed=false, updateLastCheck=0, updateChecking=false;
 function appVersionCode(){try{if(window.AndroidBridge&&AndroidBridge.getVersionCode){var v=AndroidBridge.getVersionCode();if(v>0)return v;}}catch(e){}return APP_VERSION_CODE_FALLBACK;}
 function appVersionName(){try{if(window.AndroidBridge&&AndroidBridge.getVersionName){var v=AndroidBridge.getVersionName();if(v)return v;}}catch(e){}return APP_VERSION_NAME_FALLBACK;}
