@@ -4613,6 +4613,7 @@ function homeRetentionHtml(){
  +'</div></div>';
 }
 
+
 function viewMore(){
  var screens={
   remit:[remitLabel(),remitBodyHtml],
@@ -4873,7 +4874,7 @@ function viewNotifications(){
 }
 
 /* ---- অ্যাপ আপডেট: Supabase app_updates টেবিল থেকে সর্বশেষ ভার্সন দেখে ---- */
-var APP_VERSION_CODE_FALLBACK=76, APP_VERSION_NAME_FALLBACK="10.1";
+var APP_VERSION_CODE_FALLBACK=77, APP_VERSION_NAME_FALLBACK="10.2";
 var updateInfo=null, updateDismissed=false, updateLastCheck=0, updateChecking=false;
 function appVersionCode(){try{if(window.AndroidBridge&&AndroidBridge.getVersionCode){var v=AndroidBridge.getVersionCode();if(v>0)return v;}}catch(e){}return APP_VERSION_CODE_FALLBACK;}
 function appVersionName(){try{if(window.AndroidBridge&&AndroidBridge.getVersionName){var v=AndroidBridge.getVersionName();if(v)return v;}}catch(e){}return APP_VERSION_NAME_FALLBACK;}
