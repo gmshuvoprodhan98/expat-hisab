@@ -1,4 +1,4 @@
-const CACHE="expat-hisab-v1";
+const CACHE="expat-hisab-v2";
 self.addEventListener("install",e=>{self.skipWaiting();});
 self.addEventListener("activate",e=>{e.waitUntil((async()=>{
   const keys=await caches.keys();

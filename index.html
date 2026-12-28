@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Expat Hisab">
-<link rel="apple-touch-icon" href="https://shwctuxjgzcpwlddcgut.supabase.co/storage/v1/object/public/app-downloads/web/logo.png">
+<link rel="apple-touch-icon" sizes="180x180" href="https://shwctuxjgzcpwlddcgut.supabase.co/storage/v1/object/public/app-downloads/web/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="https://shwctuxjgzcpwlddcgut.supabase.co/storage/v1/object/public/app-downloads/web/logo.png">
 <link rel="manifest" href="manifest.webmanifest">
 <style>body{padding-top:env(safe-area-inset-top);overscroll-behavior-y:none}.bottomNav,.navBar{padding-bottom:env(safe-area-inset-bottom)}#iosInstall,#ehInstall{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:9999;background:#0b3d2c;color:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 12px 32px rgba(0,0,0,.35);font:600 14px/1.55 system-ui,-apple-system,sans-serif;display:flex;gap:12px;align-items:center}#iosInstall button,#ehInstall button{width:auto;margin:0;padding:8px 12px;border-radius:12px;background:#fff;color:#0b3d2c;font-size:14px;box-shadow:none}#ehInstall .ehX{background:transparent;color:#fff;padding:8px 6px}</style>
@@ -6113,13 +6113,18 @@ setTimeout(function(){checkForUpdate(false);fetchPromos(false);},__ptrReloaded?5
   }
  }catch(e){}
  try{
-  var ios=/iPad|iPhone|iPod/.test(navigator.userAgent);
+  var ua=navigator.userAgent||"";
+  var ios=/iPad|iPhone|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
   var standalone=window.navigator.standalone||window.matchMedia("(display-mode: standalone)").matches;
-  if(ios&&!standalone&&!sessionStorage.getItem("eh_ios_hint")){
+  var snooze=0;try{snooze=+localStorage.getItem("eh_ios_hint_until")||0;}catch(e){}
+  if(ios&&!standalone&&Date.now()>snooze){
+    var inApp=/CriOS|FxiOS|EdgiOS|OPiOS|FBAN|FBAV|Instagram|Line\/|WhatsApp|MicroMessenger/.test(ua);
     var d=document.createElement("div");d.id="iosInstall";
-    d.innerHTML="<div style='flex:1'>📱 অ্যাপের মতো ব্যবহার করতে Safari-র <b>Share ⬆️</b> চেপে <b>Add to Home Screen</b> দাও</div>";
+    d.innerHTML=inApp
+      ?"<div style='flex:1'>📱 ইনস্টল করতে এই লিংকটা <b>Safari</b> দিয়ে খুলো, তারপর <b>Share ⬆️ → Add to Home Screen → Add</b> দাও</div>"
+      :"<div style='flex:1'>📱 আইফোনে ইনস্টল: <b>১) Share ⬆️</b> চাপো <b>২) Add to Home Screen</b> <b>৩) Add</b> — হোম স্ক্রিন থেকে অ্যাপের মতো পুরো স্ক্রিনে খুলবে</div>";
     var b=document.createElement("button");b.textContent="ঠিক আছে";
-    b.onclick=function(){sessionStorage.setItem("eh_ios_hint","1");d.remove();};
+    b.onclick=function(){try{localStorage.setItem("eh_ios_hint_until",String(Date.now()+3*24*3600*1000));}catch(e){}d.remove();};
     d.appendChild(b);document.body.appendChild(d);
   }
  }catch(e){}
