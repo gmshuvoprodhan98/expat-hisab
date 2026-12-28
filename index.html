@@ -6461,7 +6461,9 @@ setTimeout(function(){checkForUpdate(false);fetchPromos(false);},__ptrReloaded?5
  }catch(e){}
  try{
   if("serviceWorker" in navigator&&location.protocol==="https:")
-    navigator.serviceWorker.register("sw.js").catch(function(){});
+    var _hadCtrl=!!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange",function(){if(_hadCtrl&&!sessionStorage.getItem("eh_sw_reloaded")){sessionStorage.setItem("eh_sw_reloaded","1");location.reload();}});
+    navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(function(r){r.update();}).catch(function(){});
  }catch(e){}
  try{
   var standalone0=window.navigator.standalone||window.matchMedia("(display-mode: standalone)").matches;

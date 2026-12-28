@@ -1,4 +1,4 @@
-const CACHE="expat-hisab-v2";
+const CACHE="expat-hisab-v3";
 self.addEventListener("install",e=>{self.skipWaiting();});
 self.addEventListener("activate",e=>{e.waitUntil((async()=>{
   const keys=await caches.keys();
@@ -13,7 +13,7 @@ self.addEventListener("fetch",e=>{
   if(req.mode==="navigate"||url.pathname.endsWith("/")||url.pathname.endsWith(".html")){
     e.respondWith((async()=>{
       try{
-        const fresh=await fetch(req);
+        const fresh=await fetch(req,{cache:"no-store"});
         const cache=await caches.open(CACHE);
         cache.put("./index.html",fresh.clone());
         return fresh;
@@ -26,10 +26,13 @@ self.addEventListener("fetch",e=>{
   }
   e.respondWith((async()=>{
     const cache=await caches.open(CACHE);
-    const hit=await cache.match(req);
-    if(hit)return hit;
-    const fresh=await fetch(req);
-    if(fresh.ok)cache.put(req,fresh.clone());
-    return fresh;
+    try{
+      const fresh=await fetch(req,{cache:"no-store"});
+      if(fresh.ok)cache.put(req,fresh.clone());
+      return fresh;
+    }catch(err){
+      const hit=await cache.match(req);
+      return hit||Response.error();
+    }
   })());
 });
