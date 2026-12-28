@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="https://shwctuxjgzcpwlddcgut.supabase.co/storage/v1/object/public/app-downloads/web/logo.png">
 <link rel="icon" type="image/png" href="https://shwctuxjgzcpwlddcgut.supabase.co/storage/v1/object/public/app-downloads/web/logo.png">
 <link rel="manifest" href="manifest.webmanifest">
-<style>body{padding-top:env(safe-area-inset-top)}.bottomNav,.navBar{padding-bottom:env(safe-area-inset-bottom)}#iosInstall{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:9999;background:#0b3d2c;color:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 12px 32px rgba(0,0,0,.35);font:600 14px/1.55 system-ui,-apple-system,sans-serif;display:flex;gap:12px;align-items:center}#iosInstall button{width:auto;margin:0;padding:8px 12px;border-radius:12px;background:#fff;color:#0b3d2c;font-size:14px;box-shadow:none}</style>
+<style>body{padding-top:env(safe-area-inset-top);overscroll-behavior-y:none}.bottomNav,.navBar{padding-bottom:env(safe-area-inset-bottom)}#iosInstall,#ehInstall{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:9999;background:#0b3d2c;color:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 12px 32px rgba(0,0,0,.35);font:600 14px/1.55 system-ui,-apple-system,sans-serif;display:flex;gap:12px;align-items:center}#iosInstall button,#ehInstall button{width:auto;margin:0;padding:8px 12px;border-radius:12px;background:#fff;color:#0b3d2c;font-size:14px;box-shadow:none}#ehInstall .ehX{background:transparent;color:#fff;padding:8px 6px}</style>
 <title>Expat Hisab</title>
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f7f5">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c110e">
@@ -6090,6 +6090,26 @@ setTimeout(function(){checkForUpdate(false);fetchPromos(false);},__ptrReloaded?5
     var url=location.href;
     history.replaceState(null,"",location.pathname);
     setTimeout(function(){if(window.__authCallback)window.__authCallback(url);},300);
+  }
+ }catch(e){}
+ try{
+  if("serviceWorker" in navigator&&location.protocol==="https:")
+    navigator.serviceWorker.register("sw.js").catch(function(){});
+ }catch(e){}
+ try{
+  var standalone0=window.navigator.standalone||window.matchMedia("(display-mode: standalone)").matches;
+  if(!standalone0&&!sessionStorage.getItem("eh_install_hint")){
+    window.addEventListener("beforeinstallprompt",function(ev){
+      ev.preventDefault();
+      if(document.getElementById("ehInstall"))return;
+      var d=document.createElement("div");d.id="ehInstall";
+      d.innerHTML="<div style='flex:1'>📱 অ্যাপের মতো ব্যবহার করতে <b>ইনস্টল</b> করো — হোম স্ক্রিন থেকে পুরো স্ক্রিনে খুলবে</div>";
+      var b=document.createElement("button");b.textContent="ইনস্টল";
+      b.onclick=function(){d.remove();ev.prompt();};
+      var x=document.createElement("button");x.className="ehX";x.textContent="✕";
+      x.onclick=function(){sessionStorage.setItem("eh_install_hint","1");d.remove();};
+      d.appendChild(b);d.appendChild(x);document.body.appendChild(d);
+    });
   }
  }catch(e){}
  try{
