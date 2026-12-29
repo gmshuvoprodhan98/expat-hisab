@@ -1288,9 +1288,63 @@ function dateTextFor(d){
  if(lang==="ar"||isMuslim()){var h=hijriDateText(d,lang);if(h)main2+="\n"+h;}
  return main2;
 }
+var _webMorningTimer=0;
+function scheduleWebMorning(entries){
+ /* Web/PWA best-effort daily 06:30 greeting. Browsers give no guaranteed
+    local schedule: Chrome installed PWA supports Notification Triggers +
+    Periodic Background Sync; iOS Safari supports neither (push server
+    would be needed), so there it fires on open/catch-up only. */
+ try{
+  var mornings=entries.filter(function(e){return e.slot==="morning"&&String(e.key).indexOf("morning-")===0;});
+  try{localStorage.setItem("eh_morning_plan",JSON.stringify(mornings));}catch(e){}
+  try{ /* plan for the service worker (periodic sync cannot read localStorage) */
+   if(window.caches)caches.open("eh-data").then(function(c){
+    c.put("morning-plan",new Response(JSON.stringify(mornings),
+     {headers:{"Content-Type":"application/json"}}));}).catch(function(){});
+  }catch(e){}
+  if(!("Notification" in window)||Notification.permission!=="granted")return;
+  var now=new Date(),todayDs=dStr(now);
+  var sent="";try{sent=localStorage.getItem("eh_morning_sent")||"";}catch(e){}
+  function show(entry){
+   if(!entry)return;
+   try{localStorage.setItem("eh_morning_sent",entry.date);}catch(e){}
+   var opts={body:entry.body,icon:"logo.png",tag:"eh-morning-"+entry.date};
+   if(navigator.serviceWorker&&navigator.serviceWorker.ready)
+    navigator.serviceWorker.ready.then(function(r){r.showNotification(entry.title||"Expat Hisab",opts);})
+     .catch(function(){try{new Notification(entry.title||"Expat Hisab",opts);}catch(e){}});
+   else try{new Notification(entry.title||"Expat Hisab",opts);}catch(e){}
+  }
+  /* catch-up: opened between 06:30 and 12:00 and not sent yet today */
+  var mins=now.getHours()*60+now.getMinutes();
+  if(mins>=390&&mins<720&&sent!==todayDs)
+   show(mornings.filter(function(e){return e.date===todayDs;})[0]);
+  /* next 06:30 while the page/app stays open */
+  var next=new Date(now.getFullYear(),now.getMonth(),now.getDate(),6,30,0,0);
+  if(next<=now)next.setDate(next.getDate()+1);
+  if(_webMorningTimer)clearTimeout(_webMorningTimer);
+  _webMorningTimer=setTimeout(function(){syncDailyNotifications();},
+   Math.min(next-now,2147483000));
+  /* Chrome: scheduled trigger + periodic background sync (installed PWA) */
+  if(navigator.serviceWorker&&navigator.serviceWorker.ready)
+   navigator.serviceWorker.ready.then(function(r){
+    try{
+     if(window.TimestampTrigger&&r.showNotification){
+      var entry=mornings.filter(function(e){return e.date===dStr(next);})[0];
+      if(entry)r.showNotification(entry.title||"Expat Hisab",
+       {body:entry.body,icon:"logo.png",tag:"eh-morning-"+entry.date,
+        showTrigger:new TimestampTrigger(next.getTime())}).catch(function(){});
+     }
+    }catch(e){}
+    try{
+     if(r.periodicSync)r.periodicSync.register("eh-morning",
+      {minInterval:12*60*60*1000}).catch(function(){});
+    }catch(e){}
+   }).catch(function(){});
+ }catch(e){}
+}
 function syncDailyNotifications(){
  var b=window.AndroidBridge;
- if(!b||!b.syncDailyNotifications||!getSess())return;
+ if(!getSess())return;
  try{
   var entries=[],now=new Date(),name=profileName(),muslim=isMuslim();
   var lastExp="";
@@ -1346,6 +1400,7 @@ function syncDailyNotifications(){
    }
   }
   var plan={meta:{name:name,muslim:muslim,lang:lang,lastExpenseDate:lastExp},entries:entries};
+  if(!b||!b.syncDailyNotifications){scheduleWebMorning(entries);return;}
   var json=JSON.stringify(plan);
   var hash=0;for(var hi=0;hi<json.length;hi++)hash=((hash<<5)-hash+json.charCodeAt(hi))|0;hash=String(hash);
   if(hash===dailySyncHash)return;
@@ -5885,7 +5940,7 @@ function viewNotifications(){
 }
 
 /* ---- অ্যাপ আপডেট: Supabase app_updates টেবিল থেকে সর্বশেষ ভার্সন দেখে ---- */
-var APP_VERSION_CODE_FALLBACK=83, APP_VERSION_NAME_FALLBACK="12.1";
+var APP_VERSION_CODE_FALLBACK=84, APP_VERSION_NAME_FALLBACK="12.2";
 var updateInfo=null, updateDismissed=false, updateLastCheck=0, updateChecking=false;
 function appVersionCode(){try{if(window.AndroidBridge&&AndroidBridge.getVersionCode){var v=AndroidBridge.getVersionCode();if(v>0)return v;}}catch(e){}return APP_VERSION_CODE_FALLBACK;}
 function appVersionName(){try{if(window.AndroidBridge&&AndroidBridge.getVersionName){var v=AndroidBridge.getVersionName();if(v)return v;}}catch(e){}return APP_VERSION_NAME_FALLBACK;}
