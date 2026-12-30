@@ -1253,7 +1253,7 @@ function runReminders(){
  if(typeof remitDue==="function"&&remitDue())
   notifyPeriod("remitSalary",m,t("app"),L("পরিবারের খেয়াল রাখুন 🩵 বেতন এসেছে — পরিবারের সদস্যদের জন্য টাকা পাঠিয়েছেন তো? না পাঠালে পাঠিয়ে দিন, তাদের খোঁজ রাখুন।","Take care of your family 🩵 Salary has arrived — have you sent money to your family? If not, please send it and check on them."),"remit","remit");
  /* মিল/মেস: মাসের শুরুতে জমা */
- if(dom<=5&&state.messMembers.length&&!state.messDeposits.some(function(d){return String(d.date).slice(0,7)===m;}))
+ if(dom<=5&&messMembersForMonth(m).length&&!state.messDeposits.some(function(d){return String(d.date).slice(0,7)===m;}))
   notifyPeriod("mess",m,t("app"),L("নতুন মাস শুরু 🍚 মিল/মেসের জমা দেওয়ার কথা মনে আছে তো? সদস্যদের জমা হিসাবটা যোগ করে রাখুন।","New month 🍚 Remember the mess deposit? Add members' deposits to keep the meal account clear."),"mess");
  /* পাওনা-দেনা: সপ্তাহে একবার */
  var openDebts=state.debts.filter(function(d){return !d.settled;});
@@ -1371,7 +1371,7 @@ function syncDailyNotifications(){
     alert={key:"inst-"+ds,body:L("কিস্তির সময় হয়েছে (","Instalment due (")+when+"): "+dueSoon[0].title+" "+fmt(dueSoon[0].amount),screen:"inst"};
    }else if(sr&&dom>=sr[0]&&dom<=Math.min(sr[1],monthEnd)&&!salaryAdded&&(m===today().slice(0,7)||dom===sr[0])){
     alert={key:"salary-"+ds,body:L("বেতনের সময় হয়েছে? বেতন এলে হিসাব যোগ করুন 🩵","Salary time? Add your salary when it arrives 🩵"),screen:"salary"};
-   }else if(dom<=5&&state.messMembers.length&&!state.messDeposits.some(function(x){return String(x.date).slice(0,7)===m;})){
+   }else if(dom<=5&&messMembersForMonth(m).length&&!state.messDeposits.some(function(x){return String(x.date).slice(0,7)===m;})){
     alert={key:"mess-"+ds,body:L("নতুন মাস 🍚 মিল/মেসের জমা দেওয়ার কথা মনে আছে তো?","New month 🍚 Remember the mess deposit?"),screen:"mess"};
    }else if(dom===1){
     alert={key:"report-"+ds,body:L("গত মাসের রিপোর্টটা দেখে নিন 📊 আয়, খরচ আর ব্যালেন্স এক নজরে।","Take a look at last month's report 📊 Income, expense and balance at a glance."),screen:"report"};
@@ -2065,7 +2065,7 @@ function loadAllInner(doneLoad){
    if(r[3].ok){state.profile=(r[3].data&&r[3].data[0])||null;state.profilePhoto=null;}
    if(r[4].ok){state.support=[];mergeSupport(r[4].data||[]);}
    if(r[5].ok)state.goals=r[5].data||[];
-   if(r[6].ok)state.messMembers=r[6].data||[];
+   if(r[6].ok)state.messMembers=messParseMembers(r[6].data||[]);
    if(r[7].ok)state.messDeposits=r[7].data||[];
    if(r[8].ok)state.messExpenses=r[8].data||[];
     if(r[9]&&r[9].ok)state.remit=r[9].data||[];
@@ -2354,7 +2354,7 @@ function messReportPdfData(){
    .slice().sort(function(a,b){return String(a.date)<String(b.date)?-1:1;});
  var exps=(state.messExpenses||[]).filter(function(d){return String(d.date).slice(0,7)===month;})
    .slice().sort(function(a,b){return String(a.date)<String(b.date)?-1:1;});
- var members=state.messMembers||[];
+ var members=messMembersForMonth(month);
  var totalDep=deps.reduce(function(a,d){return a+(Number(d.amount)||0);},0);
  var totalExp=exps.reduce(function(a,d){return a+(Number(d.amount)||0);},0);
  var count=members.length,share=count?totalExp/count:0;
@@ -2706,7 +2706,14 @@ window.onVoiceError=function(){showMsg(L("শুনতে পারিনি, �
 function messMissingMsg(e){setupErr("messMissing",L("মিল/মেস সেটআপ চলছে, শীঘ্রই চালু হবে।","Mess setup is in progress."),e);}
 function addMessMember(){if(state.busy)return;
  var name=document.getElementById("mmName").value.trim();
- if(!name){showMsg(L("সদস্যের নাম লেখো।","Enter member name."));return;}if(state.messMembers.some(function(m){return String(m.name).trim().toLowerCase()===name.toLowerCase();})){showMsg(L("এই নামে সদস্য আগেই আছে।","A member with this name already exists."));return;}
+ if(!name){showMsg(L("সদস্যের নাম লেখো।","Enter member name."));return;}
+ var month=state.messMonth||today().slice(0,7);
+ var existing=state.messMembers.filter(function(m){return String(m.name).trim().toLowerCase()===name.toLowerCase();})[0];
+ if(existing){
+  if(!messMemberActiveIn(existing,month)){clearFormDraft(["mmName"]);reactivateMessMember(existing.id);return;}
+  showMsg(L("এই নামে সদস্য আগেই আছে।","A member with this name already exists."));return;
+ }
+ try{var jm=JSON.parse(localStorage.getItem(userKey("eh_mess_member_joined"))||"{}");jm[name.slice(0,80)]=month;localStorage.setItem(userKey("eh_mess_member_joined"),JSON.stringify(jm));}catch(e){}
  state.busy=true;render();api("/rest/v1/mess_members",{method:"POST",body:{name:name.slice(0,80)},headers:{"Prefer":"return=minimal"}}).then(function(){clearFormDraft(["mmName"]);loadAll();}).catch(messMissingMsg);
 }
 function addMessDeposit(){if(state.busy)return;
@@ -2750,6 +2757,96 @@ function messShares(month,totalExp,members){
  var c={};try{c=mealCounts(month)||{};}catch(e){}
  return{shares:messShareAmounts(totalExp,members),totalMeals:0,counts:c};
 }
+
+/* ---- Mess members are per-month (MD 2026-12-30) ----
+   Removing a member while viewing month M means: absent from M onward,
+   previous months keep the member, deposits, bazaar and equal share
+   exactly as they were. The member row is never deleted. The removal
+   month rides on the member name (" #EH-OUT-YYYY-MM", stripped on load)
+   so it syncs to web/iPhone/other phones; a local copy (in backup too)
+   covers the case where the name update cannot reach the server.
+   A member who actually deposited / did bazaar in a month still shows
+   in that month, so totals always balance. A member added in a later
+   month likewise does not change earlier months' shares. */
+function messOutMap(){try{return JSON.parse(localStorage.getItem(userKey("eh_mess_member_out"))||"{}");}catch(e){return {};}}
+function messOutSave(map){try{localStorage.setItem(userKey("eh_mess_member_out"),JSON.stringify(map));}catch(e){}}
+function messCleanName(name){return String(name||"").replace(/\s*#EH-OUT-\d{4}-\d{2}$/,"");}
+function messParseMembers(list){
+ var map=messOutMap(),changed=false;
+ (list||[]).forEach(function(m){
+  var mm=String(m.name||"").match(/\s*#EH-OUT-(\d{4}-\d{2})$/);
+  m.name=messCleanName(m.name);
+  if(mm){m._outFrom=mm[1];
+   if(!map[m.name]||map[m.name].from!==mm[1]||map[m.name].pending){map[m.name]={from:mm[1]};changed=true;}
+  }else{
+   m._outFrom=(map[m.name]&&map[m.name].pending)?map[m.name].from:"";
+   if(map[m.name]&&!map[m.name].pending){delete map[m.name];changed=true;}
+  }
+ });
+ if(changed)messOutSave(map);
+ return list||[];
+}
+function messMemberOutFrom(m){
+ if(m&&m._outFrom)return m._outFrom;
+ var e=messOutMap()[messCleanName(m&&m.name)];
+ return e?e.from||"":"";
+}
+function messMemberActiveIn(m,month){
+ var dep=(state.messDeposits||[]).some(function(d){return d.member_id===m.id&&String(d.date).slice(0,7)===month;});
+ var exp=(state.messExpenses||[]).some(function(d){return (d.spent_by===m.id||d.spent_by===m.name)&&String(d.date).slice(0,7)===month;});
+ if(dep||exp)return true; /* real activity that month: always counted */
+ var out=messMemberOutFrom(m);
+ if(out&&month>=out)return false;
+ var joined="";
+ try{joined=(JSON.parse(localStorage.getItem(userKey("eh_mess_member_joined"))||"{}")[m.name])||"";}catch(e){}
+ if(!joined&&m.created_at)joined=String(m.created_at).slice(0,7);
+ if(joined&&month<joined)return false;
+ return true;
+}
+function messMembersForMonth(month){
+ return (state.messMembers||[]).filter(function(m){return messMemberActiveIn(m,month);});
+}
+function messSyncMemberName(m){
+ var out=messMemberOutFrom(m);
+ var dbName=m.name+(out?" #EH-OUT-"+out:"");
+ return api("/rest/v1/mess_members?id=eq."+encodeURIComponent(m.id),
+  {method:"PATCH",body:{name:dbName},headers:{"Prefer":"return=minimal"}})
+  .then(function(){var map=messOutMap();
+   if(out)map[m.name]={from:out};else delete map[m.name];
+   messOutSave(map);return true;})
+  .catch(function(){return false;});
+}
+function removeMessMemberFromMonth(id){
+ var month=state.messMonth||today().slice(0,7);
+ var m=(state.messMembers||[]).filter(function(x){return String(x.id)===String(id);})[0];
+ if(!m)return;
+ if(messIsClosed(month)){showMsg(L("এই মাস ক্লোজ করা — সদস্য বাদ দিতে হলে আগে আবার খোলো।","This month is closed — reopen it before removing a member."));return;}
+ var active=messMemberActiveIn(m,month);
+ var hasActivity=(state.messDeposits||[]).some(function(d){return d.member_id===m.id&&String(d.date).slice(0,7)===month;})||
+  (state.messExpenses||[]).some(function(d){return (d.spent_by===m.id||d.spent_by===m.name)&&String(d.date).slice(0,7)===month;});
+ var msg=L(m.name+"-কে "+month+" মাস থেকে বাদ দেবে?\nআগের মাসের হিসাব ও ডাটা ঠিক থাকবে, "+month+" থেকে আর থাকবে না।",
+  "Remove "+m.name+" from "+month+" onward?\nPrevious months keep their data; absent from "+month+" onward.");
+ if(hasActivity)msg+=L("\nএই মাসে তার জমা/বাজার আছে, তাই এই মাসে থাকবে — পরের মাস থেকে থাকবে না।",
+  "\nThey have a deposit/bazaar this month, so they stay this month and are absent from next month.");
+ if(!confirm(msg))return;
+ var map=messOutMap();map[m.name]={from:month,pending:true};messOutSave(map);
+ m._outFrom=month;
+ try{saveCache();}catch(e){}
+ showMsg(L(m.name+" "+month+" থেকে বাদ ✓ আগের মাসের হিসাব ঠিক আছে।",m.name+" removed from "+month+" ✓ Previous months unchanged."),"ok");
+ render();
+ messSyncMemberName(m).then(function(ok){if(!ok)showMsg(L("এই ফোনে বাদ হয়েছে — ইন্টারনেট পেলে আবার চেষ্টা করো, অন্য ডিভাইসে যেতে সিঙ্ক লাগবে।","Removed on this device — sync needs internet to reach other devices."));});
+}
+function reactivateMessMember(id){
+ var m=(state.messMembers||[]).filter(function(x){return String(x.id)===String(id);})[0];
+ if(!m)return;
+ var map=messOutMap();delete map[m.name];messOutSave(map);
+ m._outFrom="";
+ try{saveCache();}catch(e){}
+ showMsg(L(m.name+" আবার যোগ হয়েছে ✓",m.name+" added back ✓"),"ok");
+ render();
+ messSyncMemberName(m);
+}
+
 function messClosedMap(){try{return JSON.parse(localStorage.getItem(userKey("eh_mess_closed"))||"{}");}catch(e){return {};}}
 function messIsClosed(month){return !!messClosedMap()[month];}
 function closeMessMonth(){
@@ -2771,9 +2868,10 @@ function messHtml(){
  var exps=state.messExpenses.filter(function(d){return String(d.date).slice(0,7)===month;});
  var totalDep=deps.reduce(function(a,d){return a+(Number(d.amount)||0);},0);
  var totalExp=exps.reduce(function(a,d){return a+(Number(d.amount)||0);},0);
- var count=state.messMembers.length;
+ var monthMembers=messMembersForMonth(month);
+ var count=monthMembers.length;
  var share=count?totalExp/count:0;
- var _ms=messShares(month,totalExp,state.messMembers);
+ var _ms=messShares(month,totalExp,monthMembers);
  var h="";
  if(state.messMissing)h+='<p class="muted">'+L("মিল/মেস সেটআপ চলছে, শীঘ্রই চালু হবে।","Mess setup is in progress.")+"</p>";
  h+='<label>'+L("মাস","Month")+'</label><input type="month" value="'+esc(month)+'" onchange="if(/^\\d{4}-\\d{2}$/.test(this.value)){state.messMonth=this.value;render();}">';
@@ -2792,13 +2890,13 @@ function messHtml(){
  h+='<div class="statRow" style="margin:8px 0"><div><small>🍽️ '+L("প্রতি মিল খরচ","Cost per meal")+'</small><b>'+fmt(_perMeal)+'</b></div><div><small>'+L("প্রতিদিন জনপ্রতি","Per person / day")+'</small><b>'+fmt(_perDay)+'</b></div><div><small>'+L("দিন গেছে","Days so far")+'</small><b>'+_elapsed+"</b></div></div>";
  if(count&&totalDep-totalExp<share)h+='<div class="warnBox">⚠️ '+L("মেসের টাকা প্রায় শেষ — জমা দিতে বলো সবাইকে।","Mess fund is almost empty — ask everyone to deposit.")+"</div>";
  if(count){
-  var _bals=state.messMembers.map(function(m){var dep=deps.filter(function(d){return d.member_id===m.id;}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);var spent=exps.filter(function(d){return d.spent_by===m.id||d.spent_by===m.name;}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);return{name:m.name,bal:dep-(_ms.shares[m.id]!=null?_ms.shares[m.id]:share)};});
+  var _bals=monthMembers.map(function(m){var dep=deps.filter(function(d){return d.member_id===m.id;}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);var spent=exps.filter(function(d){return d.spent_by===m.id||d.spent_by===m.name;}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);return{name:m.name,bal:dep-(_ms.shares[m.id]!=null?_ms.shares[m.id]:share)};});
   var _due=_bals.filter(function(x){return x.bal<-0.5;}),_ref=_bals.filter(function(x){return x.bal>0.5;});
   if(_due.length&&_ref.length)h+='<div class="card" style="padding:14px 16px"><b>🤝 '+L("হিসাব মেলানো","Settlement")+"</b>"+_due.map(function(x){return '<div class="muted"><b>'+esc(x.name)+"</b> "+L("আরো দেবে","owes")+" "+fmt(Math.abs(x.bal))+"</div>";}).join("")+_ref.map(function(x){return '<div class="muted"><b>'+esc(x.name)+"</b> "+L("ফেরত পাবে","gets back")+" "+fmt(x.bal)+"</div>";}).join("")+"</div>";
  }
  h+='<div class="shareRow"><button onclick="shareMessReportPdf()">'+icon("chart")+L("মাসের মেস রিপোর্ট PDF শেয়ার করো","Share month mess report PDF")+"</button></div>";
  h+="<h3>"+L("সদস্যরা","Members")+"</h3>";
- h+=count?state.messMembers.map(function(m){
+ h+=count?monthMembers.map(function(m){
    var dep=deps.filter(function(d){return d.member_id===m.id;}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);
    var spent=exps.filter(function(d){return d.spent_by===m.id||d.spent_by===m.name;}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);
    var mShare=_ms.shares[m.id]!=null?_ms.shares[m.id]:share;
@@ -2807,7 +2905,9 @@ function messHtml(){
    return '<div class="item"><div style="flex:1"><b>'+esc(m.name)+'</b><div class="muted">'+L("জমা ","Deposited ")+fmt(dep)+" • "+L("খরচের ভাগ ","Share ")+fmt(share)+'</div><div class="bar"><i style="width:'+_pct+'%;'+(bal<0?"background:var(--red)":"")+'"></i></div></div><div class="amt '+(bal>=0?"pos":"neg")+'">'+(bal>=0?L("ফেরত পাবে ","Refund "):L("আরো দেবে ","Due "))+fmt(Math.abs(bal))+'</div><button class="iconbtn" onclick="delRow(\'mess_members\',\''+jsq(m.id)+'\')">'+icon("trash")+'</button></div>';
  }).join(""):'<p class="muted">'+L("এখনো সদস্য নেই — ৩/৫/১০ জন যারা একসাথে খাও, তাদের নাম যোগ করো।","No members yet — add everyone who eats together.")+"</p>";
  h+='<div class="row"><input id="mmName" placeholder="'+L("নতুন সদস্যের নাম","New member name")+'"><button class="small ghost" onclick="pickContact(\'mmName\')">'+icon("users")+L("কন্টাক্ট","Contacts")+'</button><button class="small" onclick="addMessMember()">+ '+L("সদস্য","Member")+"</button></div>";
- var opts=state.messMembers.map(function(m){return '<option value="'+jsq(m.id)+'">'+esc(m.name)+"</option>";}).join("");
+ var _excluded=(state.messMembers||[]).filter(function(m){return !messMemberActiveIn(m,month)&&messMemberOutFrom(m)&&month>=messMemberOutFrom(m);});
+ if(_excluded.length)h+='<p class="muted">'+L("এই মাসে বাদ (আগের মাসের হিসাব আছে): ","Removed this month (previous months kept): ")+_excluded.map(function(m){return esc(m.name)+' <button class="small ghost" onclick="reactivateMessMember(\''+jsq(m.id)+'\')">'+L("আবার যোগ করো","Add back")+"</button>";}).join(" ")+"</p>";
+ var opts=monthMembers.map(function(m){return '<option value="'+jsq(m.id)+'">'+esc(m.name)+"</option>";}).join("");
  if(count)h+='<h3>'+icon("cash")+L("জমা যোগ করো","Add deposit")+'</h3><label>'+t("name")+'</label><select id="mdMember">'+opts+'</select><div class="row"><div><label>'+t("amount")+'</label><input id="mdAmt" inputmode="decimal" placeholder="0.00"></div><div><label>'+t("date")+'</label><input id="mdDate" type="date" value="'+today()+'"></div></div><label>'+t("note")+'</label><input id="mdNote"><button onclick="addMessDeposit()">+ '+L("জমা","Deposit")+"</button>";
  if(count)h+='<h3>'+icon("cart")+L("বাজার যোগ করো","Add bazaar expense")+'</h3><label>'+L("কে বাজার করেছে","Who spent")+'</label><select id="meMember">'+opts+'</select><label>'+L("কী বাজার / উদ্দেশ্য","Item / purpose")+'</label><input id="meTitle" placeholder="'+L("যেমন: চাল, ডাল, মুরগি","e.g. rice, lentils, chicken")+'"><div class="row"><div><label>'+t("amount")+'</label><input id="meAmt" inputmode="decimal" placeholder="0.00"></div><div><label>'+t("date")+'</label><input id="meDate" type="date" value="'+today()+'"></div></div><button onclick="addMessExpense()">+ '+L("বাজার","Bazaar")+"</button>";
  h+="<h3>"+L("বিস্তারিত ইতিহাস","Details history")+"</h3>";
@@ -7500,7 +7600,7 @@ function ehMessMonthCalc(month){
  var exps=(state.messExpenses||[]).filter(function(d){return String(d.date).slice(0,7)===month;});
  var totalDep=deps.reduce(function(a,d){return a+num(d.amount);},0);
  var totalExp=exps.reduce(function(a,d){return a+num(d.amount);},0);
- var members=state.messMembers||[],share=members.length?totalExp/members.length:0;
+ var members=messMembersForMonth(month),share=members.length?totalExp/members.length:0;
  var shareMap=(typeof messShareAmounts==="function")?messShareAmounts(totalExp,members):{};
  return{deps:deps,exps:exps,totalDep:totalDep,totalExp:totalExp,members:members,share:share,
   bal:function(m){var dep=deps.filter(function(d){return d.member_id===m.id;}).reduce(function(a,d){return a+num(d.amount);},0);
@@ -7586,7 +7686,8 @@ window.messReportPdfData=function(){
 };
 var _delRow=window.delRow;
 window.delRow=function(table,id,rpc){
- if(table==="mess_deposits"||table==="mess_expenses"||table==="mess_members"){
+ if(table==="mess_members"){removeMessMemberFromMonth(id);return;}
+ if(table==="mess_deposits"||table==="mess_expenses"){
   var month=state.messMonth||today().slice(0,7);
   var row=null;
   if(table==="mess_deposits")row=(state.messDeposits||[]).filter(function(x){return String(x.id)===String(id);})[0];
