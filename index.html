@@ -8651,7 +8651,6 @@ window.ehCbSetupSave=function(){
 function cbHeroHtml(){
  var cb=cbBalances(curCode()),hid=balHidden();
  function v(n){return hid?"••••••":fmt(n);}
- var tt=totals();
  var recv=0,pay=0,dueInst=0;
  (state.debts||[]).forEach(function(d){if(!d.settled&&rowCur(d)===curCode()){
   if(d.kind==="receivable")recv+=num(d.amount);else pay+=num(d.amount);}});
@@ -8665,8 +8664,6 @@ function cbHeroHtml(){
  }
  var bankLines=cb.accounts.filter(function(x){return x.type==="bank";})
   .map(function(x){return '<div style="display:flex;justify-content:space-between;padding:1px 2px 1px 22px;font-size:13px;opacity:.88"><span>🏦 '+esc(x.name)+'</span><span>'+v(x.balance)+'</span></div>';}).join("");
- var diff=(tt.reconcileDiff&&Math.abs(tt.reconcileDiff)>=0.01)
-  ?'<div style="font-size:12px;opacity:.85;margin-top:6px">'+esc(L("খাতার আয়−খরচ ছিল ","Ledger income−expense was ")+(hid?"••••••":fmt(tt.ledgerBalance))+L(" — পার্থক্য "," — difference ")+(hid?"••••••":fmt(tt.reconcileDiff))+L(" মেইন ব্যালেন্সে মেলানো হয়েছে"," reconciled into the main balance"))+'</div>':"";
  return '<div style="margin-top:12px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:12px">'
   +row("💰 "+L("মোট ব্যালেন্স","Total balance"),cb.total,false,"#ffd970")
   +row("🏦 "+L("ব্যাংকে (Bank)","In bank"),cb.bank)
@@ -8678,7 +8675,6 @@ function cbHeroHtml(){
   +(dueInst>0?row("💳 "+L("বাকি কিস্তি","Due instalments"),-dueInst):"")
   +row("✅ "+L("সব কাটাকাটি করে বাকি","Net remaining after all"),net,true,net>=0?"#ffd970":"#ffb4a2")
   +'<div style="font-size:12px;opacity:.82;margin-top:2px">'+esc(L("মোট + পাওনা − দেনা"+(dueInst>0?" − বাকি কিস্তি":""),"Total + receivable − payable"+(dueInst>0?" − due instalments":"")))+'</div>'
-  +diff
   +'<div style="display:flex;gap:8px;margin-top:10px">'
   +'<button class="btnGlass" style="flex:1;padding:8px" onclick="ehGoTransfer()">🔁 '+esc(L("ক্যাশ ↔ ব্যাংক","Cash ↔ bank"))+'</button>'
   +'<button class="btnGlass" style="flex:1;padding:8px" onclick="homeOpen(\'accounts\')">'+esc(L("সেটআপ","Setup"))+'</button></div>'
