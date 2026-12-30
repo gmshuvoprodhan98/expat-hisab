@@ -8705,19 +8705,21 @@ function cbBalances(cur){
  var named=accs.map(function(a){return {name:a.name,type:(a.type==="bank"||a.type==="wallet")?a.type:"cash",opening:num(a.balance),tx:0,balance:num(a.balance)};});
  /* A chosen country wallet (STC Pay, bKash...) is its own wallet bucket
     even before it is added as an account, so its money never lands in bank. */
+ function sameAcct(a,b){a=String(a||"").toLowerCase();b=String(b||"").toLowerCase();return a===b||b.indexOf(a+" ")===0||a.indexOf(b+" ")===0;}
  (state.tx||[]).forEach(function(x){
   if(txCur(x)!==cur)return;
   cbToken(x.note).split("→").forEach(function(part){
    var tok=part.trim(),canon=EH_WALLET_SET[tok.toLowerCase()],bcanon=EH_BANK_SET[tok.toLowerCase()];
-   if(canon&&!named.some(function(a){return a.name.toLowerCase()===canon.toLowerCase();}))
+   if(canon&&!named.some(function(a){return sameAcct(a.name,canon);}))
     named.push({name:canon,type:"wallet",opening:0,tx:0,balance:0});
-   else if(bcanon&&!named.some(function(a){return a.name.toLowerCase()===bcanon.toLowerCase();}))
+   else if(bcanon&&!named.some(function(a){return sameAcct(a.name,bcanon);}))
     named.push({name:bcanon,type:"bank",opening:0,tx:0,balance:0});
   });
  });
  function bucket(tok){
   tok=String(tok||"").trim();
   for(var i=0;i<named.length;i++)if(named[i].name.toLowerCase()===tok.toLowerCase())return named[i];
+  for(var j=0;j<named.length;j++)if(sameAcct(named[j].name,tok))return named[j];
   var t=tok.toLowerCase();
   if(t==="cash"||t==="নগদ")return "cash";
   if(t==="wallet"||t==="ওয়ালেট")return "wallet";
@@ -8884,21 +8886,27 @@ window.ehAccEdit=function(i){
 function cbSourceOptions(sel){
  var accs=ehLocal("eh_accounts",[]).filter(function(a){return (a.currency||curCode())===curCode();});
  function opt(v,label){return '<option value="'+esc(v)+'"'+(v===sel?" selected":"")+">"+esc(label)+"</option>";}
- var _dup=function(name){return accs.some(function(a){var x=a.name.toLowerCase(),y=name.toLowerCase();return x===y||y.indexOf(x+" ")===0||x.indexOf(y+" ")===0;});};
- var wallets=ehWalletNames().filter(function(w){return !_dup(w);}),banks=ehBankNames().filter(function(w){return !_dup(w);});
- var h=opt("Cash","💵 "+L("নগদ (Cash)","Cash"))
-  +'<optgroup label="🏦 '+esc(L("ব্যাংক — তোমার দেশের সব ব্যাংক","Bank — all banks of your country"))+'">'
-  +opt("Bank","🏦 "+L("ব্যাংক (সাধারণ)","Bank (general)"))
-  +banks.map(function(w){return opt(w,"🏦 "+w);}).join("")
-  +"</optgroup>"
-  +'<optgroup label="👛 '+esc(L("ওয়ালেট — তোমার দেশের সব ওয়ালেট","Wallet — all wallets of your country"))+'">'
-  +opt("Wallet","👛 "+L("ওয়ালেট (সাধারণ)","Wallet (general)"))
-  +wallets.map(function(w){return opt(w,"👛 "+w);}).join("")
-  +"</optgroup>";
- var mine=accs;
- if(mine.length)h+='<optgroup label="'+esc(L("আমার অ্যাকাউন্ট","My accounts"))+'">'
-  +mine.map(function(a){return opt(a.name,(a.type==="bank"?"🏦 ":a.type==="wallet"?"👛 ":"💵 ")+a.name);}).join("")+"</optgroup>";
- return h;
+ function sameName(a,b){a=String(a||"").toLowerCase();b=String(b||"").toLowerCase();return a===b||b.indexOf(a+" ")===0||a.indexOf(b+" ")===0;}
+ /* Own account (e.g. "Al Rajhi") is NOT a separate entry: it sits inside
+    the bank/wallet list in place of the matching country name
+    ("Al Rajhi Bank"), keeping its own balance. No "My accounts" group. */
+ accs.forEach(function(a){if(sameName(a.name,sel))sel=a.name;});
+ function group(names,type,ic,label,genericVal,genericLabel){
+  var used={};
+  var items=names.map(function(w){
+   var m=accs.filter(function(a){return a.type===type&&sameName(a.name,w);})[0];
+   if(m){used[m.name.toLowerCase()]=1;return opt(m.name,ic+" "+w);}
+   return opt(w,ic+" "+w);
+  }).join("");
+  items+=accs.filter(function(a){return a.type===type&&!used[a.name.toLowerCase()];})
+   .map(function(a){return opt(a.name,ic+" "+a.name);}).join("");
+  return '<optgroup label="'+ic+" "+esc(label)+'">'+opt(genericVal,ic+" "+genericLabel)+items+"</optgroup>";
+ }
+ var cashMine=accs.filter(function(a){return a.type!=="bank"&&a.type!=="wallet";})
+  .map(function(a){return opt(a.name,"💵 "+a.name);}).join("");
+ return opt("Cash","💵 "+L("নগদ (Cash)","Cash"))+cashMine
+  +group(ehBankNames(),"bank","🏦",L("ব্যাংক — তোমার দেশের সব ব্যাংক","Bank — all banks of your country"),"Bank",L("ব্যাংক (সাধারণ)","Bank (general)"))
+  +group(ehWalletNames(),"wallet","👛",L("ওয়ালেট — তোমার দেশের সব ওয়ালেট","Wallet — all wallets of your country"),"Wallet",L("ওয়ালেট (সাধারণ)","Wallet (general)"));
 }
 var _viewAddCb=window.viewAdd;
 window.viewAdd=function(){
