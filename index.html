@@ -8449,6 +8449,10 @@ try{render();}catch(e){}
      প্রকৃত ব্যালেন্স = ব্যালেন্স + পাওনা − দেনা − বাকি কিস্তি */
 (function(){
 "use strict";
+/* helpers (this IIFE is separate from the audit patch above) */
+function el(id){return document.getElementById(id);}
+function val(id){var e=el(id);return e?String(e.value||"").trim():"";}
+function num(v){return Number(v)||0;}
 function ehRcData(){
  var tt=totals(),m=today().slice(0,7),byCat={},byCatInc={};
  (state.tx||[]).forEach(function(x){
@@ -8575,8 +8579,10 @@ window.reportCardPdfData=function(){
 function cbToken(note){var m=/^\[([^\]]{1,60})\]/.exec(String(note||""));return m?m[1].trim():"";}
 function cbBalances(cur){
  cur=cur||curCode();
- var accs=ehLocal("eh_accounts",[]).filter(function(a){return (a.currency||curCode())===cur;});
- var openAll=ehLocal("eh_cb_open",{}),open=(openAll&&openAll[cur])||{};
+ var accs=ehLocal("eh_accounts",[]);if(!Array.isArray(accs))accs=[];
+ accs=accs.filter(function(a){return a&&a.name&&(a.currency||curCode())===cur;});
+ var openAll=ehLocal("eh_cb_open",{});if(!openAll||typeof openAll!=="object")openAll={};
+ var open=openAll[cur]||{};
  var gen={cash:num(open.cash),bank:num(open.bank),wallet:num(open.wallet)};
  var genTx={cash:0,bank:0,wallet:0};
  var named=accs.map(function(a){return {name:a.name,type:(a.type==="bank"||a.type==="wallet")?a.type:"cash",opening:num(a.balance),tx:0,balance:num(a.balance)};});
@@ -8643,10 +8649,11 @@ function cbCardHtml(){
 }
 var _viewHomeCb=window.viewHome;
 window.viewHome=function(){
- var h=_viewHomeCb();
+ var h=_viewHomeCb(),card="";
+ try{card=cbCardHtml();}catch(e){card="";}
  var i=h.indexOf('<div class="quickRow">');
- if(i>=0)return h.slice(0,i)+cbCardHtml()+h.slice(i);
- return h+cbCardHtml();
+ if(i>=0)return h.slice(0,i)+card+h.slice(i);
+ return h+card;
 };
 /* Accounts screen: derived balances + current-money setup */
 window.accountsBodyHtml=function(){
