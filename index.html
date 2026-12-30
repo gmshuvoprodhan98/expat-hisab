@@ -4544,7 +4544,7 @@ function autoIsDup(x,reg){
 }
 var autoBusy=false,autoLastTry=0;
 function autoScan(force){
- if(autoBusy||!window.AndroidBridge||!getSess()||!autoOn())return;
+ if(autoBusy||state.busy||!window.AndroidBridge||!getSess()||!autoOn())return;
  if(!force&&Date.now()-autoLastTry<60000)return;
  autoLastTry=Date.now();
  var gen=sessionGen,uid=curUid();
@@ -5763,7 +5763,7 @@ function addAccount(){
  list.push({name:name,type:document.getElementById("accType").value,balance:bal,currency:curCode()});
  ehLocalSave("eh_accounts",list);showMsg(L("অ্যাকাউন্ট যোগ হয়েছে 🩵","Account added 🩵"),"ok");render();
 }
-function delAccount(i){var list=ehLocal("eh_accounts",[]);list.splice(i,1);ehLocalSave("eh_accounts",list);render();}
+function delAccount(i){var list=ehLocal("eh_accounts",[]);var gone=list[i];list.splice(i,1);ehLocalSave("eh_accounts",list);if(gone&&typeof cbFreezeBaseline==="function")cbFreezeBaseline(gone.currency||curCode(),{removeAccount:gone.name});render();}
 function assetsBodyHtml(){
  var list=ehLocal("eh_assets",[]);
  var byCur={};list.forEach(function(a){byCur[a.currency||curCode()]=(byCur[a.currency||curCode()]||0)+(Number(a.value)||0);});
@@ -8780,65 +8780,178 @@ window.ehBankNames=ehBankNames;
 
 /* ---------- Cash vs Bank separate balances (OTA) ---------- */
 function cbToken(note){var m=/^\[([^\]]{1,60})\]/.exec(String(note||""));return m?m[1].trim():"";}
-function cbBalances(cur){
- cur=cur||curCode();
+/* Balance model (fixed): a baseline snapshot of the money actually held
+   (cash / bank / wallet + named accounts) plus only transactions created
+   AFTER that snapshot. Historical entries never move balances again, so
+   reclassifying old SMS entries (cash -> exact bank/wallet) cannot break
+   calibrated balances, and a named account's current balance is never
+   double-counted with its old transactions. New SMS/manual entries apply
+   to the exact bank/wallet named. */
+function cbSameAcct(a,b){a=String(a||"").toLowerCase();b=String(b||"").toLowerCase();
+ return a===b||b.indexOf(a+" ")===0||a.indexOf(b+" ")===0;}
+function cbIsAuto(note){var n=String(note||"");
+ return n.indexOf("মেসেজ থেকে অটো")>-1||n.toLowerCase().indexOf("auto from message")>-1;}
+function cbTxKey(x){return String(x.id||x.client_id||"");}
+function cbBaseAll(){var b=ehLocal("eh_cb_base2",{});return (b&&typeof b==="object")?b:{};}
+function cbSaveBase(cur,base){var all=cbBaseAll();all[cur]=base;ehLocalSave("eh_cb_base2",all);}
+function cbNamedFromAccounts(cur){
  var accs=ehLocal("eh_accounts",[]);if(!Array.isArray(accs))accs=[];
- accs=accs.filter(function(a){return a&&a.name&&(a.currency||curCode())===cur;});
+ return accs.filter(function(a){return a&&a.name&&(a.currency||curCode())===cur;})
+  .map(function(a){return {name:a.name,type:(a.type==="bank"||a.type==="wallet")?a.type:"cash",
+   opening:num(a.balance),tx:0,balance:num(a.balance)};});
+}
+function cbEnsureNamed(named,tok){
+ var canon=EH_WALLET_SET[String(tok||"").toLowerCase()],
+     bcanon=EH_BANK_SET[String(tok||"").toLowerCase()];
+ if(canon&&!named.some(function(a){return cbSameAcct(a.name,canon)||autoAcctToken(a.name)===canon;}))
+  named.push({name:canon,type:"wallet",opening:0,tx:0,balance:0,autoCreated:true});
+ else if(bcanon&&!named.some(function(a){return cbSameAcct(a.name,bcanon)||autoAcctToken(a.name)===bcanon;}))
+  named.push({name:bcanon,type:"bank",opening:0,tx:0,balance:0,autoCreated:true});
+}
+function cbBucket(named,tok){
+ tok=String(tok||"").trim();
+ for(var i=0;i<named.length;i++)if(named[i].name.toLowerCase()===tok.toLowerCase())return named[i];
+ for(var j=0;j<named.length;j++)if(cbSameAcct(named[j].name,tok))return named[j];
+ if(tok!=="Bank"&&tok!=="Wallet")for(var k=0;k<named.length;k++)
+  if(autoAcctToken(named[k].name)===tok)return named[k];
+ var t=tok.toLowerCase();
+ if(t==="cash"||t==="নগদ")return "cash";
+ if(t==="wallet"||t==="ওয়ালেট")return "wallet";
+ if(EH_WALLET_SET[t])return "wallet";
+ if(EH_BANK_SET[t])return "bank";
+ return "bank";
+}
+function cbApplyTx(gen,genTx,named,x,forceTok){
+ var amt=num(x.amount),tok=forceTok||cbToken(x.note)||autoNoteToken(x.note);
+ function apply(t,delta){var b=cbBucket(named,t);
+  if(typeof b==="string"){gen[b]+=delta;genTx[b]+=delta;return;}
+  /* A bank/wallet name first seen in an SMS has no set-up balance of
+     its own: spend the generic bank/wallet money first so it does not
+     show a false negative while generic money sits beside it. */
+  if(b.autoCreated&&delta<0&&gen[b.type]>0){
+   var fromGen=Math.min(gen[b.type],-delta);
+   gen[b.type]-=fromGen;genTx[b.type]-=fromGen;delta+=fromGen;
+   if(!delta)return;}
+  b.tx+=delta;b.balance+=delta;}
+ if(x.category==="transfer"){
+  var parts=tok.split("→").map(function(v){return v.trim();});
+  if(parts.length===2){if(x.type==="expense")apply(parts[0],-amt);else apply(parts[1],amt);}
+  return;
+ }
+ if(!tok)tok="Cash";
+ apply(tok,x.type==="income"?amt:-amt);
+}
+function cbTotals(gen,genTx,named,setup){
+ var tot={cash:gen.cash,bank:gen.bank,wallet:gen.wallet};
+ named.forEach(function(a){tot[a.type]+=a.balance;});
+ return {cash:tot.cash,bank:tot.bank,wallet:tot.wallet,
+  total:tot.cash+tot.bank+tot.wallet,generic:gen,genericTx:genTx,
+  accounts:named,explicitSetup:setup,setup:setup};
+}
+/* One-time migration for users who already set balances up under the old
+   model: reconstruct the balances they actually set. Old SMS entries
+   (no [Bank] token) were already absorbed into the calibrated opening /
+   named current balance, so they are excluded; a post-fix SMS entry that
+   duplicates an older SMS entry (same amount/type/date) is excluded too.
+   Everything existing is then frozen as the baseline. */
+function cbMigrateBaseline(cur){
  var openAll=ehLocal("eh_cb_open",{});if(!openAll||typeof openAll!=="object")openAll={};
  var open=openAll[cur]||{};
  var gen={cash:num(open.cash),bank:num(open.bank),wallet:num(open.wallet)};
  var genTx={cash:0,bank:0,wallet:0};
- var named=accs.map(function(a){return {name:a.name,type:(a.type==="bank"||a.type==="wallet")?a.type:"cash",opening:num(a.balance),tx:0,balance:num(a.balance)};});
- /* A chosen country wallet (STC Pay, bKash...) is its own wallet bucket
-    even before it is added as an account, so its money never lands in bank. */
- function sameAcct(a,b){a=String(a||"").toLowerCase();b=String(b||"").toLowerCase();return a===b||b.indexOf(a+" ")===0||a.indexOf(b+" ")===0;}
+ var named=cbNamedFromAccounts(cur);
+ var txs=(state.tx||[]).filter(function(x){return txCur(x)===cur;}).slice()
+  .sort(function(a,b){return String(a.date||"").localeCompare(String(b.date||""))||
+   String(a.created_at||"").localeCompare(String(b.created_at||""));});
+ var autoSeen={};
+ txs.forEach(function(x){
+  var tok=cbToken(x.note);
+  if(cbIsAuto(x.note)){
+   var key=x.type+"|"+num(x.amount).toFixed(2)+"|"+String(x.date||"").slice(0,10);
+   var dup=!!autoSeen[key];autoSeen[key]=1;
+   if(dup)return; /* duplicate SMS entry: never moves balances */
+   if(!tok){cbApplyTx(gen,genTx,named,x,"Cash");return;} /* pre-fix SMS sat in cash; keep calibrated cash exact */
+  }
+  tok.split("→").forEach(function(part){cbEnsureNamed(named,part.trim()||autoNoteToken(x.note));});
+  cbApplyTx(gen,genTx,named,x);
+ });
+ var base={ts:Date.now(),generic:gen,
+  accounts:named.map(function(a){return {name:a.name,type:a.type,balance:a.balance};}),
+  seen:txs.map(cbTxKey).filter(Boolean)};
+ cbSaveBase(cur,base);
+ return base;
+}
+function cbBalances(cur){
+ cur=cur||curCode();
+ var base=cbBaseAll()[cur];
+ var hasSetup=!!(ehLocal("eh_cb_open",{})||{})[cur]||cbNamedFromAccounts(cur).length>0;
+ if(!base&&hasSetup&&!state.busy&&(state.tx||[]).length&&state.profile)
+  base=cbMigrateBaseline(cur);
+ if(base){
+  var gen={cash:num(base.generic&&base.generic.cash),bank:num(base.generic&&base.generic.bank),
+   wallet:num(base.generic&&base.generic.wallet)};
+  var genTx={cash:0,bank:0,wallet:0};
+  var named=(base.accounts||[]).map(function(a){return {name:a.name,
+   type:(a.type==="bank"||a.type==="wallet")?a.type:"cash",
+   opening:num(a.balance),tx:0,balance:num(a.balance)};});
+  var seen={};(base.seen||[]).forEach(function(k){seen[k]=1;});
+  (state.tx||[]).forEach(function(x){
+   if(txCur(x)!==cur)return;
+   if(seen[cbTxKey(x)])return;
+   /* Entries created before the snapshot are already in it, even if
+      they were not loaded when the snapshot was taken. Old SMS entries
+      without a [Bank] token likewise never move balances again. */
+   var created=x.created_at?Date.parse(x.created_at):0;
+   if(created&&base.ts&&created<base.ts)return;
+   if(cbIsAuto(x.note)&&!cbToken(x.note))return;
+   cbToken(x.note).split("→").forEach(function(part){
+    cbEnsureNamed(named,part.trim()||autoNoteToken(x.note));});
+   cbApplyTx(gen,genTx,named,x);
+  });
+  return cbTotals(gen,genTx,named,true);
+ }
+ /* No setup yet: derive from the ledger by exact bank/wallet. */
+ var gen2={cash:0,bank:0,wallet:0},genTx2={cash:0,bank:0,wallet:0};
+ var named2=cbNamedFromAccounts(cur);
  (state.tx||[]).forEach(function(x){
   if(txCur(x)!==cur)return;
   cbToken(x.note).split("→").forEach(function(part){
-   var tok=part.trim()||autoNoteToken(x.note),canon=EH_WALLET_SET[tok.toLowerCase()],bcanon=EH_BANK_SET[tok.toLowerCase()];
-   if(canon&&!named.some(function(a){return sameAcct(a.name,canon)||autoAcctToken(a.name)===canon;}))
-    named.push({name:canon,type:"wallet",opening:0,tx:0,balance:0});
-   else if(bcanon&&!named.some(function(a){return sameAcct(a.name,bcanon)||autoAcctToken(a.name)===bcanon;}))
-    named.push({name:bcanon,type:"bank",opening:0,tx:0,balance:0});
-  });
+   cbEnsureNamed(named2,part.trim()||autoNoteToken(x.note));});
+  cbApplyTx(gen2,genTx2,named2,x);
  });
- function bucket(tok){
-  tok=String(tok||"").trim();
-  for(var i=0;i<named.length;i++)if(named[i].name.toLowerCase()===tok.toLowerCase())return named[i];
-  for(var j=0;j<named.length;j++)if(sameAcct(named[j].name,tok))return named[j];
-  if(tok!=="Bank"&&tok!=="Wallet")for(var k=0;k<named.length;k++)
-   if(autoAcctToken(named[k].name)===tok)return named[k];
-  var t=tok.toLowerCase();
-  if(t==="cash"||t==="নগদ")return "cash";
-  if(t==="wallet"||t==="ওয়ালেট")return "wallet";
-  if(EH_WALLET_SET[t])return "wallet";
-  if(EH_BANK_SET[t])return "bank";
-  return "bank"; /* Bank or a deleted/unknown account name */
- }
- function apply(tok,delta){
-  var b=bucket(tok);
-  if(typeof b==="string"){gen[b]+=delta;genTx[b]+=delta;}
-  else{b.tx+=delta;b.balance+=delta;}
- }
- (state.tx||[]).forEach(function(x){
-  if(txCur(x)!==cur)return;
-  var amt=num(x.amount),tok=cbToken(x.note)||autoNoteToken(x.note);
-  if(x.category==="transfer"){
-   var parts=tok.split("→").map(function(v){return v.trim();});
-   if(parts.length===2){if(x.type==="expense")apply(parts[0],-amt);else apply(parts[1],amt);}
-   return;
-  }
-  if(!tok)tok="Cash"; /* old entries were recorded as cash by default */
-  apply(tok,x.type==="income"?amt:-amt);
- });
- var tot={cash:gen.cash,bank:gen.bank,wallet:gen.wallet};
- named.forEach(function(a){tot[a.type]+=a.balance;});
- return {cash:tot.cash,bank:tot.bank,wallet:tot.wallet,total:tot.cash+tot.bank+tot.wallet,
-  generic:gen,genericTx:genTx,accounts:named,
-  explicitSetup:!!(openAll&&openAll[cur]),
-  setup:!!(openAll&&openAll[cur])||named.length>0};
+ return cbTotals(gen2,genTx2,named2,named2.length>0);
 }
 window.cbBalances=cbBalances;
+/* Freeze current derived balances as the new baseline (all existing
+   entries marked seen), optionally overriding totals / one account.
+   Used by setup, add/edit/delete account so entered "money now" is
+   exact and only future entries move it. */
+window.cbFreezeBaseline=function(cur,override){
+ cur=cur||curCode();
+ var cb=cbBalances(cur);
+ var named=cb.accounts.map(function(a){return {name:a.name,type:a.type,balance:a.balance};});
+ var gen={cash:cb.generic.cash,bank:cb.generic.bank,wallet:cb.generic.wallet};
+ if(override&&override.account){
+  var found=false;
+  named.forEach(function(a){if(cbSameAcct(a.name,override.account.name)){
+   a.name=override.account.name;a.type=override.account.type;
+   a.balance=override.account.balance;found=true;}});
+  if(!found)named.push({name:override.account.name,type:override.account.type,
+   balance:override.account.balance});
+ }
+ if(override&&override.removeAccount)
+  named=named.filter(function(a){return !cbSameAcct(a.name,override.removeAccount);});
+ if(override&&override.totals){
+  function namedSum(type){return named.filter(function(a){return a.type===type;})
+   .reduce(function(s,a){return s+a.balance;},0);}
+  if(override.totals.cash!=null)gen.cash=override.totals.cash-namedSum("cash");
+  if(override.totals.bank!=null)gen.bank=override.totals.bank-namedSum("bank");
+  if(override.totals.wallet!=null)gen.wallet=override.totals.wallet-namedSum("wallet");
+ }
+ var seen=(state.tx||[]).filter(function(x){return txCur(x)===cur;})
+  .map(cbTxKey).filter(Boolean);
+ cbSaveBase(cur,{ts:Date.now(),generic:gen,accounts:named,seen:seen});
+};
 /* Reconcile: once cash/bank balances are set up, the main balance IS the
    money actually held (cash+bank+wallet), so home hero, dashboard and
    cash/bank figures always match. Monthly income/expense unchanged. */
@@ -8860,13 +8973,11 @@ window.ehGoTransfer=function(){homeGoAdd("transfer");};
 window.ehCbSetupSave=function(){
  var cur=curCode(),cb=cbBalances(cur);
  var cashEl=el("cbCashNow"),bankEl=el("cbBankNow"),walEl=el("cbWalletNow");
- var all=ehLocal("eh_cb_open",{});
- all[cur]={
-  cash:(cashEl&&cashEl.value!==""?parseAmt(cashEl.value):cb.generic.cash)-cb.genericTx.cash,
-  bank:(bankEl&&bankEl.value!==""?parseAmt(bankEl.value):cb.generic.bank)-cb.genericTx.bank,
-  wallet:(walEl&&walEl.value!==""?parseAmt(walEl.value):cb.generic.wallet)-cb.genericTx.wallet
- };
- ehLocalSave("eh_cb_open",all);
+ cbFreezeBaseline(cur,{totals:{
+  cash:(cashEl&&cashEl.value!==""?parseAmt(cashEl.value):cb.cash),
+  bank:(bankEl&&bankEl.value!==""?parseAmt(bankEl.value):cb.bank),
+  wallet:(walEl&&walEl.value!==""?parseAmt(walEl.value):cb.wallet)}});
+ var all=ehLocal("eh_cb_open",{});all[cur]=all[cur]||{};ehLocalSave("eh_cb_open",all);
  showMsg(L("ক্যাশ আর ব্যাংকের ব্যালেন্স বসানো হয়েছে 🩵","Cash and bank balances set 🩵"),"ok");render();
 };
 function cbHeroHtml(){
@@ -8930,9 +9041,9 @@ window.accountsBodyHtml=function(){
   +'</div>'
   +'<p><b>'+L("নগদ + ব্যাংক","Cash + bank")+(cb.wallet?" + "+L("ওয়ালেট","wallet"):"")+" = "+fmt(cb.total)+"</b> • "+L("এটাই মেইন ব্যালেন্স","This is the main balance")+'</p>'
   +'<h3>✏️ '+L("এখন কত টাকা আছে বসাও","Set how much you have now")+' ('+curCode()+')</h3>'
-  +'<div class="row"><div><label>💵 '+L("হাতে নগদ","Cash in hand")+'</label><input id="cbCashNow" type="number" inputmode="decimal" value="'+esc(Math.round(cb.generic.cash*100)/100)+'"></div>'
-  +'<div><label>🏦 '+L("ব্যাংকে","In bank")+'</label><input id="cbBankNow" type="number" inputmode="decimal" value="'+esc(Math.round(cb.generic.bank*100)/100)+'"></div></div>'
-  +'<label>👛 '+L("ওয়ালেটে (থাকলে)","In wallet (if any)")+'</label><input id="cbWalletNow" type="number" inputmode="decimal" value="'+esc(Math.round(cb.generic.wallet*100)/100)+'">'
+  +'<div class="row"><div><label>💵 '+L("হাতে নগদ","Cash in hand")+'</label><input id="cbCashNow" type="number" inputmode="decimal" value="'+esc(Math.round(cb.cash*100)/100)+'"></div>'
+  +'<div><label>🏦 '+L("ব্যাংকে","In bank")+'</label><input id="cbBankNow" type="number" inputmode="decimal" value="'+esc(Math.round(cb.bank*100)/100)+'"></div></div>'
+  +'<label>👛 '+L("ওয়ালেটে (থাকলে)","In wallet (if any)")+'</label><input id="cbWalletNow" type="number" inputmode="decimal" value="'+esc(Math.round(cb.wallet*100)/100)+'">'
   +'<button onclick="ehCbSetupSave()">'+L("ব্যালেন্স বসাও","Set balances")+'</button>'
   +'<button class="ghost" onclick="ehGoTransfer()">🔁 '+L("ক্যাশ ↔ ব্যাংক ট্রান্সফার","Cash ↔ bank transfer")+'</button>';
  if(cb.accounts.length){
@@ -8956,19 +9067,22 @@ window.ehCbAddAccount=function(){
  var name=(val("accName")||"").trim().replace(/[\[\]→]/g,"");
  if(!name){showMsg(L("অ্যাকাউন্টের নাম দাও।","Enter account name."));return;}
  var list=ehLocal("eh_accounts",[]);
- if(list.some(function(a){return a.name.toLowerCase()===name.toLowerCase();})){showMsg(L("এই নামের অ্যাকাউন্ট আগেই আছে।","An account with this name already exists."));return;}
- list.push({name:name,type:val("accTypeNew")||"bank",balance:parseAmt(val("accBal")),currency:curCode()});
- ehLocalSave("eh_accounts",list);showMsg(L("অ্যাকাউন্ট যোগ হয়েছে 🩵","Account added 🩵"),"ok");render();
+ if(list.some(function(a){return cbSameAcct(a.name,name);})){showMsg(L("এই নামের অ্যাকাউন্ট আগেই আছে।","An account with this name already exists."));return;}
+ var accType=val("accTypeNew")||"bank",accBal=parseAmt(val("accBal"));
+ list.push({name:name,type:accType,balance:accBal,currency:curCode()});
+ ehLocalSave("eh_accounts",list);
+ cbFreezeBaseline(curCode(),{account:{name:name,type:accType,balance:accBal}});showMsg(L("অ্যাকাউন্ট যোগ হয়েছে 🩵","Account added 🩵"),"ok");render();
 };
 /* Editing a named account: typed amount = money in it NOW */
 window.ehAccEdit=function(i){
  var list=ehLocal("eh_accounts",[]);if(!list[i])return;
- var cb=cbBalances(list[i].currency||curCode());
- var mine=cb.accounts.filter(function(a){return a.name===list[i].name;})[0];
- var txSum=mine?mine.tx:0;
+ var oldName=list[i].name;
  list[i].name=(val("ehAccName"+i)||list[i].name).replace(/[\[\]→]/g,"");
- list[i].balance=parseAmt(val("ehAccBal"+i))-txSum;
- ehLocalSave("eh_accounts",list);showMsg(L("অ্যাকাউন্ট আপডেট হয়েছে 🩵","Account updated 🩵"),"ok");render();
+ list[i].balance=parseAmt(val("ehAccBal"+i));
+ ehLocalSave("eh_accounts",list);
+ if(oldName!==list[i].name)cbFreezeBaseline(list[i].currency||curCode(),{removeAccount:oldName});
+ cbFreezeBaseline(list[i].currency||curCode(),{account:{name:list[i].name,
+  type:list[i].type||"bank",balance:list[i].balance}});showMsg(L("অ্যাকাউন্ট আপডেট হয়েছে 🩵","Account updated 🩵"),"ok");render();
 };
 /* Add form: cash/bank choice everywhere (income, expense, transfer) */
 /* Selector: first ONLY 3 options - Cash / Bank / Wallet.
