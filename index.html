@@ -8795,17 +8795,17 @@ function cbHeroHtml(){
  }
  var bankLines=cb.accounts.filter(function(x){return x.type==="bank";})
   .map(function(x){return '<div style="display:flex;justify-content:space-between;padding:1px 2px 1px 22px;font-size:13px;opacity:.88"><span>🏦 '+esc(x.name)+'</span><span>'+v(x.balance)+'</span></div>';}).join("");
- /* Home card stays short: total, bank, wallet only.
+ /* Home card stays short: total, bank, cash, wallet only.
     Everything else lives in the expandable details below. */
  var walletLines=cb.accounts.filter(function(x){return x.type==="wallet";})
   .map(function(x){return '<div style="display:flex;justify-content:space-between;padding:1px 2px 1px 22px;font-size:13px;opacity:.88"><span>👛 '+esc(x.name)+'</span><span>'+v(x.balance)+'</span></div>';}).join("");
  return '<div style="margin-top:12px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:12px">'
   +row("💰 "+L("মোট ব্যালেন্স","Total balance"),cb.total,false,"#ffd970")
   +row("🏦 "+L("ব্যাংকে (Bank)","In bank"),cb.bank)
+  +row("💵 "+L("হাতে নগদ (Cash)","Cash in hand"),cb.cash)
   +row("👛 "+L("ওয়ালেট (Wallet)","In wallet"),cb.wallet)
   +'<details style="margin-top:8px"><summary style="cursor:pointer;font-size:14px;font-weight:700;padding:8px 2px;list-style:none">'
   +esc(L("বিস্তারিত দেখো ▾","Show details ▾"))+"</summary>"
-  +row("💵 "+L("হাতে নগদ (Cash)","Cash in hand"),cb.cash)
   +(bankLines?'<div style="font-size:12px;opacity:.8;margin-top:6px">'+esc(L("ব্যাংক অনুযায়ী","By bank"))+"</div>"+bankLines:"")
   +(walletLines?'<div style="font-size:12px;opacity:.8;margin-top:6px">'+esc(L("ওয়ালেট অনুযায়ী","By wallet"))+"</div>"+walletLines:"")
   +row("🤝 "+L("পাওনা (আমি পাবো)","Receivable (I will get)"),recv)
