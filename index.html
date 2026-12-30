@@ -4415,7 +4415,7 @@ function autoAcctToken(source){
  if(has("nagad"))return "Nagad";
  if(has("rocket"))return "Rocket";
  if(has("upay"))return "Upay";
- if(has("paypal"))return "Wallet";
+ if(has("paypal"))return "PayPal";
  /* exact Saudi banks (sender ids like AlRajhiBank, SNBAlAhli, BankAlJazira) */
  if(has("alrajhi","rajhi")||src.indexOf("الراجحي")>-1)return "Al Rajhi Bank";
  if(has("alinma")||src.indexOf("الإنماء")>-1||src.indexOf("الانماء")>-1)return "Alinma Bank";
@@ -4441,8 +4441,10 @@ function autoAcctToken(source){
  if(has("sonali"))return "Sonali Bank";
  if(has("janata"))return "Janata Bank";
  if(has("agrani"))return "Agrani Bank";
- /* Tabby/Tamara charge the bank card; Western Union etc. settle via bank */
- return "Bank";
+ /* No guessing: Tabby/Tamara/unknown senders do not name the bank or
+    wallet the money moved in, so they get NO account. Money only ever
+    moves in the exact bank/wallet it came from / was deducted from. */
+ return "";
 }
 /* Old auto entries (before the [Bank] token existed) carry the sender at
    the end of the note: "Auto from message • merchant • AlRajhi".
@@ -4549,7 +4551,7 @@ function autoScan(force){
  autoLastTry=Date.now();
  var gen=sessionGen,uid=curUid();
  var reg=autoRegistry();
- var pending=autoCandidates().filter(function(x){return !autoIsDup(x,reg);});
+ var pending=autoCandidates().filter(function(x){return x.acct&&!autoIsDup(x,reg);}); /* exact bank/wallet unknown -> not added, no guessing */
  if(!pending.length)return;
  autoBusy=true;
  var chain=Promise.resolve(),added=[],autoFailed=0;
@@ -6546,6 +6548,116 @@ function exportCsv(){
  }catch(e){}
  shareText(name,csv);
 }
+
+/* ---- Safe reset: clear everything except receivables/payables ----
+   Backup first (download + kept on this device), then delete ONLY this
+   signed-in user's own rows, by their own row ids, table by table.
+   The debts table is never touched. Old SMS/instalment messages cannot
+   resurrect cleared entries: the auto registry is kept and the auto
+   start date moves to today. Balances restart at exactly zero; the
+   user then enters what they actually have, where it actually is. */
+window.ehResetKeepDebts=function(){
+ var el=document.getElementById("ehResetConfirm");
+ var v=el?el.value.trim():"";
+ if(v!=="CLEAR"&&v!=="ক্লিয়ার"){showMsg(L("নিশ্চিত হতে ঘরে CLEAR লেখো।","Type CLEAR to confirm."));return;}
+ if(!getSess()){showMsg(L("আগে লগইন করো।","Log in first."));return;}
+ if(state.busy)return;
+ if(!confirm(L("পাওনা-দেনা ছাড়া সব হিসাব মুছে যাবে। আগে পুরো ব্যাকআপ ডাউনলোড হবে। চালিয়ে যাবে?","Everything except receivables/payables will be cleared. A full backup downloads first. Continue?")))return;
+ var uid=curUid();
+ var tables=[
+  ["mess_expenses","messExpenses"],["mess_deposits","messDeposits"],
+  ["mess_members","messMembers"],["remittances","remit"],
+  ["instalments","inst"],["budgets","budgets"],
+  ["recurring_expenses","recurring"],["savings_goals","goals"],
+  ["family_shares","familyShares"],["transactions","tx"]];
+ state.busy=true;render();
+ function fetchTable(t){
+  return fetchPaged("/rest/v1/"+t+"?select=*").catch(function(e){
+   if(isTableMissing(e))return [];
+   throw e;});
+ }
+ var fetched={};
+ var chain=fetchTable("debts").then(function(rows){fetched.debts=rows||[];});
+ tables.forEach(function(pair){
+  chain=chain.then(function(){return fetchTable(pair[0]);})
+   .then(function(rows){fetched[pair[1]]=rows||[];});
+ });
+ chain.then(function(){
+  if(uid!==curUid())throw new Error("session changed");
+  /* 1) Backup first: full data, downloaded and kept on this device. */
+  var data=(typeof ehBackupData==="function")?ehBackupData():{app:"ExpatHisab",version:2};
+  data.exportedAt=new Date().toISOString();
+  data.preResetBackup=true;
+  data.tx=fetched.tx;data.inst=fetched.inst;data.debts=fetched.debts;
+  data.remit=fetched.remit;data.goals=fetched.goals;data.budgets=fetched.budgets;
+  data.recurring=fetched.recurring;data.messMembers=fetched.messMembers;
+  data.messDeposits=fetched.messDeposits;data.messExpenses=fetched.messExpenses;
+  data.familyShares=fetched.familyShares;
+  if(typeof ehCollectLocal==="function")data.local=ehCollectLocal();
+  var txt=JSON.stringify(data);
+  try{localStorage.setItem(userKey("eh_pre_reset_backup"),txt);}catch(e){}
+  try{localStorage.setItem(userKey("eh_auto_backup"),txt);
+      localStorage.setItem(userKey("eh_auto_backup_at"),String(Date.now()));}catch(e){}
+  try{localStorage.setItem(userKey("eh_last_backup"),today());}catch(e){}
+  var dl=(typeof ehDownload==="function")
+   ?ehDownload("ExpatHisab-backup-before-clear-"+today()+".json",txt,"application/json")
+   :false;
+  if(!dl)throw new Error(L("ব্যাকআপ তৈরি হয়নি — কিছুই মোছা হয়নি।","Backup failed — nothing was cleared."));
+  /* 2) Delete only this user's own rows, by id, in chunks. Debts untouched. */
+  var del=Promise.resolve();
+  tables.forEach(function(pair){
+   var ids=(fetched[pair[1]]||[]).map(function(r){return r&&r.id;}).filter(Boolean);
+   for(var i=0;i<ids.length;i+=50){
+    (function(table,chunk){
+     del=del.then(function(){
+      if(uid!==curUid())throw new Error("session changed");
+      return api("/rest/v1/"+table+"?id=in.("+chunk.map(encodeURIComponent).join(",")+")",
+       {method:"DELETE",headers:{"Prefer":"return=minimal"}})
+       .catch(function(e){if(isTableMissing(e))return;throw e;});
+     });
+    })(pair[0],ids.slice(i,i+50));
+   }
+  });
+  return del.then(function(){return fetchTable("debts");});
+ }).then(function(debtsAfter){
+  /* 3) Local financial data for this user only. Preserved: debts and
+        debt-plan keys, profile/session/language/lock, the pre-reset
+        backup, and the auto-message registry (so cleared SMS entries
+        are never re-added). */
+  var clearKeys=["eh_accounts","eh_assets","eh_bill_splits","eh_bills",
+   "eh_cb_base2","eh_cb_last","eh_cb_open","eh_dash_v1","eh_emergency",
+   "eh_emergency_history","eh_family_budget","eh_family_meta",
+   "eh_goal_deadlines","eh_goal_months","eh_last_import","eh_loan",
+   "eh_loan_records","eh_mess_closed","eh_mess_member_joined",
+   "eh_mess_member_out","eh_mess_receipts","eh_monthly_pdf_done",
+   "eh_overtime","eh_pdf_history","eh_recurring_done","eh_recurring_meta",
+   "eh_salary_plan","eh_audit_log"];
+  clearKeys.forEach(function(k){try{localStorage.removeItem(userKey(k));}catch(e){}});
+  try{localStorage.removeItem(userKey(LS.salaryDay));
+      localStorage.removeItem(userKey(LS.salaryRange));}catch(e){}
+  try{var suffix="_"+uid,drop=[];
+   for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);
+    if(k&&k.indexOf("eh_meal_counts_")===0&&k.slice(-suffix.length)===suffix)drop.push(k);}
+   drop.forEach(function(k){localStorage.removeItem(k);});}catch(e){}
+  /* Old bank/instalment messages must not come back after the clear. */
+  try{localStorage.setItem(userKey("eh_auto_start_date"),today());}catch(e){}
+  /* Offline queue: drop this user's queued entries, keep queued debts. */
+  try{setQueue(getQueue().filter(function(x){return x&&x.kind==="debt";}));}catch(e){}
+  state.tx=[];state.inst=[];state.remit=[];state.goals=[];state.budgets=[];
+  state.recurring=[];state.messMembers=[];state.messDeposits=[];
+  state.messExpenses=[];state.familyShares=[];state.familySummary=null;
+  state.debts=debtsAfter||state.debts||[];
+  state.busy=false;
+  try{saveCache();}catch(e){}
+  if(typeof ehAudit==="function")ehAudit("reset-keep-debts",
+   "cleared all except debts ("+(state.debts||[]).length+" kept)");
+  showMsg(L("সব ক্লিয়ার হয়েছে 🩵 পাওনা-দেনা আগের মতোই আছে। এখন তোমার কাছে যা আছে, যেখানে আছে, তাই যোগ করো।","All clear 🩵 Receivables/payables are unchanged. Now add what you have, where it is."),"ok");
+  render();loadAll();
+ }).catch(function(e){
+  state.busy=false;render();
+  showMsg(L("ক্লিয়ার শেষ হয়নি — ব্যাকআপ রাখা আছে, আবার চেষ্টা করলেই বাকিটা মুছবে। পাওনা-দেনায় হাত পড়েনি।","Clear did not finish — backup is kept, retrying clears the rest. Receivables/payables were not touched.")+" "+errText(e));
+ });
+};
 function deleteAccount(){
  var el=document.getElementById("delConfirm");var v=el?el.value.trim():"";
  if(v!=="DELETE"&&v!=="মুছুন"){showMsg(L('নিশ্চিত হতে ঘরে DELETE লেখো।','Type DELETE to confirm.'));return;}
@@ -6568,6 +6680,7 @@ function accountManageHtml(){
  '<div class="row"><div><label>'+L("CSV শুরুর তারিখ (ঐচ্ছিক)","CSV from date (optional)")+'</label><input id="csvFrom" type="date"></div>'+
  '<div><label>'+L("CSV শেষ তারিখ (ঐচ্ছিক)","CSV to date (optional)")+'</label><input id="csvTo" type="date"></div></div>'+
  '<button class="ghost" onclick="exportCsv()">'+icon("share")+L("CSV ডাউনলোড / শেয়ার করো","Download / share CSV")+"</button></div>"+
+ '<div class="dangerZone"><b>'+icon("trash")+L("সব হিসাব ক্লিয়ার (পাওনা-দেনা থাকবে)","Clear all accounts (receivables/payables stay)")+'</b><p class="muted">'+L("আয়-খরচ, ক্যাশ/ব্যাংক/ওয়ালেট ব্যালেন্স, কিস্তি, মেস, লক্ষ্য, বাজেটসহ সব হিসাব মুছে শূন্য থেকে শুরু হবে। শুধু পাওনা-দেনা থাকবে। মোছার আগে পুরো ব্যাকআপ তৈরি হয়ে ডাউনলোড হবে। নিশ্চিত হতে CLEAR লেখো।","Income/expense, cash/bank/wallet balances, instalments, mess, goals, budgets — everything clears to zero. Only receivables/payables stay. A full backup is made and downloaded first. Type CLEAR to confirm.")+'</p><input id="ehResetConfirm" placeholder="CLEAR" autocomplete="off"><button class="danger" onclick="ehResetKeepDebts()">'+L("ব্যাকআপ নিয়ে সব ক্লিয়ার করো","Back up, then clear everything")+"</button></div>"+
  '<div class="dangerZone"><b>'+icon("trash")+L("অ্যাকাউন্ট ডিলিট","Delete account")+'</b><p class="muted">'+L("অ্যাকাউন্ট মুছলে সব হিসাব চিরতরে মুছে যাবে। নিশ্চিত হতে DELETE লেখো।","Deleting removes your account and all data forever. Type DELETE to confirm.")+'</p><input id="delConfirm" placeholder="DELETE" autocomplete="off"><button class="danger" onclick="deleteAccount()">'+L("আমার অ্যাকাউন্ট মুছে ফেলো","Delete my account")+"</button></div>";
 }
 
@@ -8819,26 +8932,21 @@ function cbBucket(named,tok){
  if(t==="wallet"||t==="ওয়ালেট")return "wallet";
  if(EH_WALLET_SET[t])return "wallet";
  if(EH_BANK_SET[t])return "bank";
- return "bank";
+ return null; /* unknown source: never guess a bucket */
 }
 function cbApplyTx(gen,genTx,named,x,forceTok){
  var amt=num(x.amount),tok=forceTok||cbToken(x.note)||autoNoteToken(x.note);
  function apply(t,delta){var b=cbBucket(named,t);
+  if(!b)return; /* source unknown: money stays where it is, no guessing */
   if(typeof b==="string"){gen[b]+=delta;genTx[b]+=delta;return;}
-  /* A bank/wallet name first seen in an SMS has no set-up balance of
-     its own: spend the generic bank/wallet money first so it does not
-     show a false negative while generic money sits beside it. */
-  if(b.autoCreated&&delta<0&&gen[b.type]>0){
-   var fromGen=Math.min(gen[b.type],-delta);
-   gen[b.type]-=fromGen;genTx[b.type]-=fromGen;delta+=fromGen;
-   if(!delta)return;}
+  /* Exact account only: never cover it from generic money. */
   b.tx+=delta;b.balance+=delta;}
  if(x.category==="transfer"){
   var parts=tok.split("→").map(function(v){return v.trim();});
   if(parts.length===2){if(x.type==="expense")apply(parts[0],-amt);else apply(parts[1],amt);}
   return;
  }
- if(!tok)tok="Cash";
+ if(!tok)return; /* entry names no cash/bank/wallet: balances unchanged */
  apply(tok,x.type==="income"?amt:-amt);
 }
 function cbTotals(gen,genTx,named,setup){
@@ -8855,29 +8963,24 @@ function cbTotals(gen,genTx,named,setup){
    duplicates an older SMS entry (same amount/type/date) is excluded too.
    Everything existing is then frozen as the baseline. */
 function cbMigrateBaseline(cur){
+ /* Freeze exactly what the user entered (setup totals + named account
+    balances) and mark every existing entry as already counted. History
+    is NEVER replayed on top of entered balances: replaying old income/
+    expenses over a current balance double-counts and made balances
+    change by themselves after updates. Only entries created after this
+    snapshot move cash/bank/wallet, each in its exact named account. */
  var openAll=ehLocal("eh_cb_open",{});if(!openAll||typeof openAll!=="object")openAll={};
  var open=openAll[cur]||{};
- var gen={cash:num(open.cash),bank:num(open.bank),wallet:num(open.wallet)};
- var genTx={cash:0,bank:0,wallet:0};
  var named=cbNamedFromAccounts(cur);
- var txs=(state.tx||[]).filter(function(x){return txCur(x)===cur;}).slice()
-  .sort(function(a,b){return String(a.date||"").localeCompare(String(b.date||""))||
-   String(a.created_at||"").localeCompare(String(b.created_at||""));});
- var autoSeen={};
- txs.forEach(function(x){
-  var tok=cbToken(x.note);
-  if(cbIsAuto(x.note)){
-   var key=x.type+"|"+num(x.amount).toFixed(2)+"|"+String(x.date||"").slice(0,10);
-   var dup=!!autoSeen[key];autoSeen[key]=1;
-   if(dup)return; /* duplicate SMS entry: never moves balances */
-   if(!tok){cbApplyTx(gen,genTx,named,x,"Cash");return;} /* pre-fix SMS sat in cash; keep calibrated cash exact */
-  }
-  tok.split("→").forEach(function(part){cbEnsureNamed(named,part.trim()||autoNoteToken(x.note));});
-  cbApplyTx(gen,genTx,named,x);
- });
+ function namedSum(type){return named.filter(function(a){return a.type===type;})
+  .reduce(function(sum,a){return sum+num(a.balance);},0);}
+ var gen={cash:(open.cash!=null?num(open.cash)-namedSum("cash"):0),
+  bank:(open.bank!=null?num(open.bank)-namedSum("bank"):0),
+  wallet:(open.wallet!=null?num(open.wallet)-namedSum("wallet"):0)};
+ var txs=(state.tx||[]).filter(function(x){return txCur(x)===cur;});
  var base={ts:Date.now(),generic:gen,
   accounts:named.map(function(a){return {name:a.name,type:a.type,balance:a.balance};}),
-  seen:txs.map(cbTxKey).filter(Boolean)};
+  seen:txs.map(cbTxKey).filter(Boolean),frozenEntered:true};
  cbSaveBase(cur,base);
  return base;
 }
@@ -9099,7 +9202,8 @@ function cbKindOf(sel){
  var mine=cbAccs().filter(function(a){return cbSameName(a.name,sel);})[0];
  if(mine)return (mine.type==="bank"||mine.type==="wallet")?mine.type:"cash";
  if(EH_WALLET_SET[t])return "wallet";
- return "bank";
+ if(EH_BANK_SET[t])return "bank";
+ return "cash"; /* unknown name: picker starts at cash, user chooses */
 }
 function cbNameOptions(kind,sel){
  var accs=cbAccs();
