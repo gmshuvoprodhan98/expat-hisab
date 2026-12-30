@@ -4392,6 +4392,67 @@ function autoAmount(t){
    if(m){var a=val(m[1]);if(a>0&&a<=1000000)return Math.round(a*100)/100;}}
  return 0;
 }
+
+/* SMS/notification sender -> the exact bank/wallet the money moves in.
+   Auto entries must NEVER land in cash: only bank/instalment/wallet
+   senders are trusted, so an unrecognised trusted sender is Bank. */
+function autoAcctToken(source){
+ var src=String(source||"").toLowerCase();
+ var flat=src.replace(/[^a-z0-9\u0600-\u06ff]/g,"");
+ function has(){for(var i=0;i<arguments.length;i++)if(flat.indexOf(arguments[i])>-1)return true;return false;}
+ /* wallets first: STC Pay is not STC Bank, Alinma Pay is not Alinma Bank */
+ if(has("stcpay"))return "STC Pay";
+ if(has("mobilypay"))return "Mobily Pay";
+ if(has("alinmapay"))return "Alinma Pay";
+ if(has("urpay"))return "urpay";
+ if(has("tiqmo"))return "Tiqmo";
+ if(has("halalah"))return "Halalah";
+ if(has("bayanpay"))return "Bayan Pay";
+ if(has("neoleap"))return "Neoleap";
+ if(has("fawri"))return "Fawri";
+ if(has("barq"))return "Barq";
+ if(has("bkash"))return "bKash";
+ if(has("nagad"))return "Nagad";
+ if(has("rocket"))return "Rocket";
+ if(has("upay"))return "Upay";
+ if(has("paypal"))return "Wallet";
+ /* exact Saudi banks (sender ids like AlRajhiBank, SNBAlAhli, BankAlJazira) */
+ if(has("alrajhi","rajhi")||src.indexOf("الراجحي")>-1)return "Al Rajhi Bank";
+ if(has("alinma")||src.indexOf("الإنماء")>-1||src.indexOf("الانماء")>-1)return "Alinma Bank";
+ if(has("snb","alahli","saudinational")||src.indexOf("الأهلي")>-1||src.indexOf("الاهلي")>-1)return "Saudi National Bank (SNB)";
+ if(has("aljazira","jazira"))return "Bank AlJazira";
+ if(has("albilad","bilad"))return "Bank Albilad";
+ if(has("riyadbank"))return "Riyad Bank";
+ if(has("arabnational")||flat==="anb"||has("anbbank"))return "Arab National Bank (anb)";
+ if(has("saudiawwal","sabb")||flat==="sab")return "Saudi Awwal Bank (SAB)";
+ if(has("banquesaudifransi","saudifransi")||flat==="bsf")return "Banque Saudi Fransi";
+ if(has("saudiinvestment")||flat==="saib")return "The Saudi Investment Bank";
+ if(has("stcbank"))return "STC Bank";
+ if(has("d360"))return "D360 Bank";
+ if(has("gulfinternational","meem"))return "Gulf International Bank (meem)";
+ if(has("visionbank"))return "Vision Bank";
+ /* Bangladesh banks */
+ if(has("dutchbangla","dbbl"))return "Dutch-Bangla Bank";
+ if(has("bracbank"))return "BRAC Bank";
+ if(has("islamibank"))return "Islami Bank Bangladesh";
+ if(has("easternbank"))return "Eastern Bank";
+ if(has("citybank"))return "City Bank";
+ if(has("pubali"))return "Pubali Bank";
+ if(has("sonali"))return "Sonali Bank";
+ if(has("janata"))return "Janata Bank";
+ if(has("agrani"))return "Agrani Bank";
+ /* Tabby/Tamara charge the bank card; Western Union etc. settle via bank */
+ return "Bank";
+}
+/* Old auto entries (before the [Bank] token existed) carry the sender at
+   the end of the note: "Auto from message • merchant • AlRajhi".
+   Recover the exact bank/wallet from it so they leave cash. */
+function autoNoteToken(note){
+ var n=String(note||"");
+ if(n.indexOf("মেসেজ থেকে অটো")<0&&n.toLowerCase().indexOf("auto from message")<0)return "";
+ var parts=n.split("•");
+ return autoAcctToken(parts[parts.length-1]||"");
+}
 function parseAutoMsg(text,source,ts){
  var raw=String(text||"");if(!raw)return null;
  var t=normDigits(raw),low=t.toLowerCase();
@@ -4436,7 +4497,7 @@ function parseAutoMsg(text,source,ts){
  if(ageDays>31)return null;
  if(date<autoStartDate())return null;
  var key=suggHash(src.toLowerCase()+"|"+amt+"|"+date+"|"+merchant.toLowerCase()+"|"+type+"|"+(ts||""));
- return {key:key,amount:amt,type:type,category:category,merchant:merchant,source:provider||src,date:date,ts:ts||0,
+ return {key:key,amount:amt,type:type,category:category,merchant:merchant,source:provider||src,acct:autoAcctToken(src),date:date,ts:ts||0,
    label:(category==="salary"?L("বেতন","Salary"):merchant||catName(category))};
 }
 function autoCandidates(){
@@ -4495,7 +4556,7 @@ function autoScan(force){
  pending.forEach(function(x){
   chain=chain.then(function(){
    if(gen!==sessionGen||uid!==curUid()||!autoOn())return;
-   var note=L("মেসেজ থেকে অটো","Auto from message")+(x.merchant?" • "+x.merchant:"")+" • "+x.source;
+   var note="["+(x.acct||autoAcctToken(x.source))+"] "+L("মেসেজ থেকে অটো","Auto from message")+(x.merchant?" • "+x.merchant:"")+" • "+x.source;
    var cid=uuid();
    var body={type:x.type,amount:x.amount,currency:curCode(),category:x.category,note:note,date:x.date,client_id:cid};
    var entry={key:x.key,amount:x.amount,type:x.type,category:x.category,merchant:x.merchant,source:x.source,date:x.date,ts:x.ts,clientId:cid,txId:null,undone:false};
@@ -8714,10 +8775,10 @@ function cbBalances(cur){
  (state.tx||[]).forEach(function(x){
   if(txCur(x)!==cur)return;
   cbToken(x.note).split("→").forEach(function(part){
-   var tok=part.trim(),canon=EH_WALLET_SET[tok.toLowerCase()],bcanon=EH_BANK_SET[tok.toLowerCase()];
-   if(canon&&!named.some(function(a){return sameAcct(a.name,canon);}))
+   var tok=part.trim()||autoNoteToken(x.note),canon=EH_WALLET_SET[tok.toLowerCase()],bcanon=EH_BANK_SET[tok.toLowerCase()];
+   if(canon&&!named.some(function(a){return sameAcct(a.name,canon)||autoAcctToken(a.name)===canon;}))
     named.push({name:canon,type:"wallet",opening:0,tx:0,balance:0});
-   else if(bcanon&&!named.some(function(a){return sameAcct(a.name,bcanon);}))
+   else if(bcanon&&!named.some(function(a){return sameAcct(a.name,bcanon)||autoAcctToken(a.name)===bcanon;}))
     named.push({name:bcanon,type:"bank",opening:0,tx:0,balance:0});
   });
  });
@@ -8725,6 +8786,8 @@ function cbBalances(cur){
   tok=String(tok||"").trim();
   for(var i=0;i<named.length;i++)if(named[i].name.toLowerCase()===tok.toLowerCase())return named[i];
   for(var j=0;j<named.length;j++)if(sameAcct(named[j].name,tok))return named[j];
+  if(tok!=="Bank"&&tok!=="Wallet")for(var k=0;k<named.length;k++)
+   if(autoAcctToken(named[k].name)===tok)return named[k];
   var t=tok.toLowerCase();
   if(t==="cash"||t==="নগদ")return "cash";
   if(t==="wallet"||t==="ওয়ালেট")return "wallet";
@@ -8739,7 +8802,7 @@ function cbBalances(cur){
  }
  (state.tx||[]).forEach(function(x){
   if(txCur(x)!==cur)return;
-  var amt=num(x.amount),tok=cbToken(x.note);
+  var amt=num(x.amount),tok=cbToken(x.note)||autoNoteToken(x.note);
   if(x.category==="transfer"){
    var parts=tok.split("→").map(function(v){return v.trim();});
    if(parts.length===2){if(x.type==="expense")apply(parts[0],-amt);else apply(parts[1],amt);}
