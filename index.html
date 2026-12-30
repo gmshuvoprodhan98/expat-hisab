@@ -2354,7 +2354,7 @@ function messReportPdfData(){
    .slice().sort(function(a,b){return String(a.date)<String(b.date)?-1:1;});
  var exps=(state.messExpenses||[]).filter(function(d){return String(d.date).slice(0,7)===month;})
    .slice().sort(function(a,b){return String(a.date)<String(b.date)?-1:1;});
- var members=messMembersForMonth(month);
+ var members=messParticipantsForMonth(month);
  var totalDep=deps.reduce(function(a,d){return a+(Number(d.amount)||0);},0);
  var totalExp=exps.reduce(function(a,d){return a+(Number(d.amount)||0);},0);
  var count=members.length,share=count?totalExp/count:0;
@@ -2376,10 +2376,8 @@ function messReportPdfData(){
    total:count+" "+L("জন","members"),
    empty:L("এখনো সদস্য নেই","No members yet"),
    rows:members.map(function(m){
-     var dep=deps.filter(function(d){return d.member_id===m.id;})
-       .reduce(function(a,d){return a+(Number(d.amount)||0);},0);
-     var spent=exps.filter(function(d){return d.spent_by===m.id||d.spent_by===m.name;})
-       .reduce(function(a,d){return a+(Number(d.amount)||0);},0);
+     var dep=messDepOf(deps,m);
+     var spent=messSpentOf(exps,m);
      var mShare=_ms.shares[m.id]!=null?_ms.shares[m.id]:share;
      var bal=dep-mShare; /* bazaar paid from deposits: shopper gets no extra credit */
      return {l:m.name||"",sub:L("জমা ","Deposited ")+fmt(dep)+" • "+L("বাজার করেছে (জমা থেকে) ","Bazaar by them (from deposits) ")+fmt(spent)+" • "+L("খরচের ভাগ ","Share ")+fmt(mShare)+(_ms.totalMeals?" • 🍽️ "+(_ms.counts[m.id]||0)+" "+L("মিল","meals"):""),
@@ -2806,6 +2804,45 @@ function messMemberActiveIn(m,month){
 function messMembersForMonth(month){
  return (state.messMembers||[]).filter(function(m){return messMemberActiveIn(m,month);});
 }
+/* Participants of a month = active members PLUS anyone named in that
+   month's deposits/bazaar who is no longer a member row (e.g. deleted
+   by an old app version, which cascade-deleted their deposits).
+   Shares must divide by everyone who ate that month, never only by
+   who remains now — otherwise last month's opening balances explode
+   (Dec: 914 bazaar / 2 remaining instead of / 3 who were there). */
+function messParticipantsForMonth(month){
+ var parts=messMembersForMonth(month).slice();
+ function known(id,name){return parts.some(function(m){return (id&&m.id===id)||(name&&m.name===name);});}
+ (state.messDeposits||[]).forEach(function(d){
+  if(String(d.date).slice(0,7)!==month)return;
+  var name=messCleanName(d.member_name||"");
+  if(!known(d.member_id,name))parts.push({id:d.member_id||("orphan:"+name),name:name||"?",_orphan:true});
+ });
+ (state.messExpenses||[]).forEach(function(d){
+  if(String(d.date).slice(0,7)!==month)return;
+  var name=messCleanName(d.spent_by_name||"");
+  var byId=(state.messMembers||[]).filter(function(m){return m.id===d.spent_by;})[0];
+  if(byId&&!known(byId.id,byId.name))parts.push(byId);
+  else if(name&&!known(d.spent_by,name))parts.push({id:"orphan:"+name,name:name,_orphan:true});
+  else if(!name&&d.spent_by&&!known(d.spent_by,"")&&!/^[0-9a-f-]{36}$/i.test(String(d.spent_by)))
+   parts.push({id:"orphan:"+d.spent_by,name:String(d.spent_by),_orphan:true});
+ });
+ return parts;
+}
+function messDepOf(deps,m){return deps.filter(function(d){return d.member_id===m.id||(m.name&&messCleanName(d.member_name||"")===m.name);}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);}
+function messSpentOf(exps,m){return exps.filter(function(d){return d.spent_by===m.id||d.spent_by===m.name||(m.name&&messCleanName(d.spent_by_name||"")===m.name);}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);}
+function restoreMessOrphan(name,month){
+ if(state.busy)return;
+ var existing=(state.messMembers||[]).filter(function(m){return m.name===name;})[0];
+ if(existing){reactivateMessMember(existing.id);return;}
+ if(!confirm(L(name+"-কে আবার সদস্য হিসেবে যোগ করবে? তারপর "+month+" মাসে তার জমাটা যোগ করে দিও, তাহলে ওপেনিং হিসাব ঠিক হবে।",
+  "Add "+name+" back as a member? Then add their deposit in "+month+" so the opening balance is correct.")))return;
+ try{var jm=JSON.parse(localStorage.getItem(userKey("eh_mess_member_joined"))||"{}");jm[name]=month;localStorage.setItem(userKey("eh_mess_member_joined"),JSON.stringify(jm));}catch(e){}
+ state.messMonth=month;state.busy=true;render();
+ api("/rest/v1/mess_members",{method:"POST",body:{name:name.slice(0,80)},headers:{"Prefer":"return=minimal"}})
+  .then(function(){state.busy=false;showMsg(L(name+" আবার যোগ হয়েছে ✓ এখন এই মাসে তার জমা যোগ করো।",name+" added back ✓ Now add their deposit for this month."),"ok");loadAll();})
+  .catch(messMissingMsg);
+}
 function messSyncMemberName(m){
  var out=messMemberOutFrom(m);
  var dbName=m.name+(out?" #EH-OUT-"+out:"");
@@ -2869,9 +2906,10 @@ function messHtml(){
  var totalDep=deps.reduce(function(a,d){return a+(Number(d.amount)||0);},0);
  var totalExp=exps.reduce(function(a,d){return a+(Number(d.amount)||0);},0);
  var monthMembers=messMembersForMonth(month);
- var count=monthMembers.length;
+ var participants=messParticipantsForMonth(month);
+ var count=participants.length;
  var share=count?totalExp/count:0;
- var _ms=messShares(month,totalExp,monthMembers);
+ var _ms=messShares(month,totalExp,participants);
  var h="";
  if(state.messMissing)h+='<p class="muted">'+L("মিল/মেস সেটআপ চলছে, শীঘ্রই চালু হবে।","Mess setup is in progress.")+"</p>";
  h+='<label>'+L("মাস","Month")+'</label><input type="month" value="'+esc(month)+'" onchange="if(/^\\d{4}-\\d{2}$/.test(this.value)){state.messMonth=this.value;render();}">';
@@ -2890,19 +2928,19 @@ function messHtml(){
  h+='<div class="statRow" style="margin:8px 0"><div><small>🍽️ '+L("প্রতি মিল খরচ","Cost per meal")+'</small><b>'+fmt(_perMeal)+'</b></div><div><small>'+L("প্রতিদিন জনপ্রতি","Per person / day")+'</small><b>'+fmt(_perDay)+'</b></div><div><small>'+L("দিন গেছে","Days so far")+'</small><b>'+_elapsed+"</b></div></div>";
  if(count&&totalDep-totalExp<share)h+='<div class="warnBox">⚠️ '+L("মেসের টাকা প্রায় শেষ — জমা দিতে বলো সবাইকে।","Mess fund is almost empty — ask everyone to deposit.")+"</div>";
  if(count){
-  var _bals=monthMembers.map(function(m){var dep=deps.filter(function(d){return d.member_id===m.id;}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);var spent=exps.filter(function(d){return d.spent_by===m.id||d.spent_by===m.name;}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);return{name:m.name,bal:dep-(_ms.shares[m.id]!=null?_ms.shares[m.id]:share)};});
+  var _bals=participants.map(function(m){var dep=messDepOf(deps,m);return{name:m.name,bal:dep-(_ms.shares[m.id]!=null?_ms.shares[m.id]:share)};});
   var _due=_bals.filter(function(x){return x.bal<-0.5;}),_ref=_bals.filter(function(x){return x.bal>0.5;});
   if(_due.length&&_ref.length)h+='<div class="card" style="padding:14px 16px"><b>🤝 '+L("হিসাব মেলানো","Settlement")+"</b>"+_due.map(function(x){return '<div class="muted"><b>'+esc(x.name)+"</b> "+L("আরো দেবে","owes")+" "+fmt(Math.abs(x.bal))+"</div>";}).join("")+_ref.map(function(x){return '<div class="muted"><b>'+esc(x.name)+"</b> "+L("ফেরত পাবে","gets back")+" "+fmt(x.bal)+"</div>";}).join("")+"</div>";
  }
  h+='<div class="shareRow"><button onclick="shareMessReportPdf()">'+icon("chart")+L("মাসের মেস রিপোর্ট PDF শেয়ার করো","Share month mess report PDF")+"</button></div>";
  h+="<h3>"+L("সদস্যরা","Members")+"</h3>";
- h+=count?monthMembers.map(function(m){
-   var dep=deps.filter(function(d){return d.member_id===m.id;}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);
-   var spent=exps.filter(function(d){return d.spent_by===m.id||d.spent_by===m.name;}).reduce(function(a,d){return a+(Number(d.amount)||0);},0);
+ h+=count?participants.map(function(m){
+   var dep=messDepOf(deps,m);
+   var spent=messSpentOf(exps,m);
    var mShare=_ms.shares[m.id]!=null?_ms.shares[m.id]:share;
    var bal=dep-mShare;
    var _pct=mShare>0?Math.min(100,Math.round(dep/mShare*100)):100;
-   return '<div class="item"><div style="flex:1"><b>'+esc(m.name)+'</b><div class="muted">'+L("জমা ","Deposited ")+fmt(dep)+" • "+L("খরচের ভাগ ","Share ")+fmt(share)+'</div><div class="bar"><i style="width:'+_pct+'%;'+(bal<0?"background:var(--red)":"")+'"></i></div></div><div class="amt '+(bal>=0?"pos":"neg")+'">'+(bal>=0?L("ফেরত পাবে ","Refund "):L("আরো দেবে ","Due "))+fmt(Math.abs(bal))+'</div><button class="iconbtn" onclick="delRow(\'mess_members\',\''+jsq(m.id)+'\')">'+icon("trash")+'</button></div>';
+   return '<div class="item"><div style="flex:1"><b>'+esc(m.name)+'</b><div class="muted">'+L("জমা ","Deposited ")+fmt(dep)+" • "+L("খরচের ভাগ ","Share ")+fmt(mShare)+(m._orphan?' • '+L("জমার রেকর্ড পাওয়া যাচ্ছে না","deposit record missing"):"")+'</div><div class="bar"><i style="width:'+_pct+'%;'+(bal<0?"background:var(--red)":"")+'"></i></div></div><div class="amt '+(bal>=0?"pos":"neg")+'">'+(bal>=0?L("ফেরত পাবে ","Refund "):L("আরো দেবে ","Due "))+fmt(Math.abs(bal))+'</div>'+(m._orphan?'<button class="small ghost" onclick="restoreMessOrphan(\''+jsq(m.name)+'\',\''+month+'\')">'+L("আবার যোগ করো","Add back")+'</button>':'<button class="iconbtn" onclick="delRow(\'mess_members\',\''+jsq(m.id)+'\')">'+icon("trash")+'</button>')+'</div>';
  }).join(""):'<p class="muted">'+L("এখনো সদস্য নেই — ৩/৫/১০ জন যারা একসাথে খাও, তাদের নাম যোগ করো।","No members yet — add everyone who eats together.")+"</p>";
  h+='<div class="row"><input id="mmName" placeholder="'+L("নতুন সদস্যের নাম","New member name")+'"><button class="small ghost" onclick="pickContact(\'mmName\')">'+icon("users")+L("কন্টাক্ট","Contacts")+'</button><button class="small" onclick="addMessMember()">+ '+L("সদস্য","Member")+"</button></div>";
  var _excluded=(state.messMembers||[]).filter(function(m){return !messMemberActiveIn(m,month)&&messMemberOutFrom(m)&&month>=messMemberOutFrom(m);});
@@ -7600,11 +7638,11 @@ function ehMessMonthCalc(month){
  var exps=(state.messExpenses||[]).filter(function(d){return String(d.date).slice(0,7)===month;});
  var totalDep=deps.reduce(function(a,d){return a+num(d.amount);},0);
  var totalExp=exps.reduce(function(a,d){return a+num(d.amount);},0);
- var members=messMembersForMonth(month),share=members.length?totalExp/members.length:0;
+ var members=messParticipantsForMonth(month),share=members.length?totalExp/members.length:0;
  var shareMap=(typeof messShareAmounts==="function")?messShareAmounts(totalExp,members):{};
  return{deps:deps,exps:exps,totalDep:totalDep,totalExp:totalExp,members:members,share:share,
-  bal:function(m){var dep=deps.filter(function(d){return d.member_id===m.id;}).reduce(function(a,d){return a+num(d.amount);},0);
-   var spent=exps.filter(function(d){return d.spent_by===m.id||d.spent_by===m.name;}).reduce(function(a,d){return a+num(d.amount);},0);
+  bal:function(m){var dep=messDepOf(deps,m);
+   var spent=messSpentOf(exps,m);
    return{dep:dep,spent:spent,bal:dep-(shareMap[m.id]!=null?shareMap[m.id]:share)};}};
 }
 var _messHtml=window.messHtml;
@@ -7621,6 +7659,10 @@ window.messHtml=function(){
     return '<div class="item"><div style="flex:1"><b>'+esc(m.name)+'</b><div class="muted">'+
      (b.bal>=0?L("ফেরত পাবে / পরের মাসে জমা","Refund / carried as deposit"):L("আরো দেবে / পরের মাসে বাকি","Due / carried as due"))+
      '</div></div><div class="amt '+(b.bal>=0?"pos":"neg")+'">'+fmt(Math.abs(b.bal))+"</div></div>";}).join(""):"")
+  +(prev.members.some(function(m){return m._orphan;})?'<p class="muted">⚠️ '+prev.members.filter(function(m){return m._orphan;}).map(function(m){
+     return esc(m.name)+L("-এর জমার রেকর্ড পাওয়া যাচ্ছে না (আগের ভার্সনে সদস্য মুছতে গিয়ে মুছে গেছে)। তাকে আবার যোগ করে "+reportMonthLabel(pm)+" মাসে তার জমাটা যোগ করলেই ওপেনিং ঠিক হবে। ",
+      "'s deposit record is missing (deleted with the member in an old version). Add them back and re-add their "+reportMonthLabel(pm)+" deposit to fix the opening. ")
+      +'<button class="small ghost" onclick="restoreMessOrphan(\''+jsq(m.name)+'\',\''+pm+'\')">'+L("আবার যোগ করো","Add back")+"</button>";}).join(" ")+"</p>":"")
   +'<p><b>'+L("এই মাসে ওপেনিংসহ বাকি: ","This month remaining incl. opening: ")+fmt(carry+cur.totalDep-cur.totalExp)+"</b></p></div>";
  extra+='<div class="card"><h3 style="margin-top:0">🧾 '+L("বাজারের রসিদের ছবি","Bazaar receipt photo")+"</h3>"
   +'<input id="ehMessReceiptFile" type="file" accept="image/*" class="hidden" onchange="ehMessReceiptChosen(this)">'
