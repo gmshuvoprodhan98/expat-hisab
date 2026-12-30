@@ -1094,6 +1094,7 @@ function pickCountry(iso){
  if(mobileEl){mobileEl.focus();try{mobileEl.setSelectionRange(mobileEl.value.length,mobileEl.value.length);}catch(e){}}
 }
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function noTr(v){return '<span data-no-tr>'+esc(v)+'</span>';} /* user-entered names/notes: never auto-translate */
 function curUid(){var sess=getSess();return (sess&&sess.user&&(sess.user.id||sess.user.email))||"anon";}
 function userKey(base){return base+"_"+curUid();}
 function jsq(v){return esc(String(v==null?"":v).replace(/\\/g,"\\\\").replace(/'/g,"\\'").replace(/[\r\n\u2028\u2029]/g," "));}
@@ -2930,7 +2931,7 @@ function messHtml(){
  if(count){
   var _bals=participants.map(function(m){var dep=messDepOf(deps,m);return{name:m.name,bal:dep-(_ms.shares[m.id]!=null?_ms.shares[m.id]:share)};});
   var _due=_bals.filter(function(x){return x.bal<-0.5;}),_ref=_bals.filter(function(x){return x.bal>0.5;});
-  if(_due.length&&_ref.length)h+='<div class="card" style="padding:14px 16px"><b>🤝 '+L("হিসাব মেলানো","Settlement")+"</b>"+_due.map(function(x){return '<div class="muted"><b>'+esc(x.name)+"</b> "+L("আরো দেবে","owes")+" "+fmt(Math.abs(x.bal))+"</div>";}).join("")+_ref.map(function(x){return '<div class="muted"><b>'+esc(x.name)+"</b> "+L("ফেরত পাবে","gets back")+" "+fmt(x.bal)+"</div>";}).join("")+"</div>";
+  if(_due.length&&_ref.length)h+='<div class="card" style="padding:14px 16px"><b>🤝 '+L("হিসাব মেলানো","Settlement")+"</b>"+_due.map(function(x){return '<div class="muted"><b>'+noTr(x.name)+"</b> "+L("আরো দেবে","owes")+" "+fmt(Math.abs(x.bal))+"</div>";}).join("")+_ref.map(function(x){return '<div class="muted"><b>'+noTr(x.name)+"</b> "+L("ফেরত পাবে","gets back")+" "+fmt(x.bal)+"</div>";}).join("")+"</div>";
  }
  h+='<div class="shareRow"><button onclick="shareMessReportPdf()">'+icon("chart")+L("মাসের মেস রিপোর্ট PDF শেয়ার করো","Share month mess report PDF")+"</button></div>";
  h+="<h3>"+L("সদস্যরা","Members")+"</h3>";
@@ -2940,12 +2941,12 @@ function messHtml(){
    var mShare=_ms.shares[m.id]!=null?_ms.shares[m.id]:share;
    var bal=dep-mShare;
    var _pct=mShare>0?Math.min(100,Math.round(dep/mShare*100)):100;
-   return '<div class="item"><div style="flex:1"><b>'+esc(m.name)+'</b><div class="muted">'+L("জমা ","Deposited ")+fmt(dep)+" • "+L("খরচের ভাগ ","Share ")+fmt(mShare)+(m._orphan?' • '+L("জমার রেকর্ড পাওয়া যাচ্ছে না","deposit record missing"):"")+'</div><div class="bar"><i style="width:'+_pct+'%;'+(bal<0?"background:var(--red)":"")+'"></i></div></div><div class="amt '+(bal>=0?"pos":"neg")+'">'+(bal>=0?L("ফেরত পাবে ","Refund "):L("আরো দেবে ","Due "))+fmt(Math.abs(bal))+'</div>'+(m._orphan?'<button class="small ghost" onclick="restoreMessOrphan(\''+jsq(m.name)+'\',\''+month+'\')">'+L("আবার যোগ করো","Add back")+'</button>':'<button class="iconbtn" onclick="delRow(\'mess_members\',\''+jsq(m.id)+'\')">'+icon("trash")+'</button>')+'</div>';
+   return '<div class="item"><div style="flex:1"><b>'+noTr(m.name)+'</b><div class="muted">'+L("জমা ","Deposited ")+fmt(dep)+" • "+L("খরচের ভাগ ","Share ")+fmt(mShare)+(m._orphan?' • '+L("জমার রেকর্ড পাওয়া যাচ্ছে না","deposit record missing"):"")+'</div><div class="bar"><i style="width:'+_pct+'%;'+(bal<0?"background:var(--red)":"")+'"></i></div></div><div class="amt '+(bal>=0?"pos":"neg")+'">'+(bal>=0?L("ফেরত পাবে ","Refund "):L("আরো দেবে ","Due "))+fmt(Math.abs(bal))+'</div>'+(m._orphan?'<button class="small ghost" onclick="restoreMessOrphan(\''+jsq(m.name)+'\',\''+month+'\')">'+L("আবার যোগ করো","Add back")+'</button>':'<button class="iconbtn" onclick="delRow(\'mess_members\',\''+jsq(m.id)+'\')">'+icon("trash")+'</button>')+'</div>';
  }).join(""):'<p class="muted">'+L("এখনো সদস্য নেই — ৩/৫/১০ জন যারা একসাথে খাও, তাদের নাম যোগ করো।","No members yet — add everyone who eats together.")+"</p>";
  h+='<div class="row"><input id="mmName" placeholder="'+L("নতুন সদস্যের নাম","New member name")+'"><button class="small ghost" onclick="pickContact(\'mmName\')">'+icon("users")+L("কন্টাক্ট","Contacts")+'</button><button class="small" onclick="addMessMember()">+ '+L("সদস্য","Member")+"</button></div>";
  var _excluded=(state.messMembers||[]).filter(function(m){return !messMemberActiveIn(m,month)&&messMemberOutFrom(m)&&month>=messMemberOutFrom(m);});
- if(_excluded.length)h+='<p class="muted">'+L("এই মাসে বাদ (আগের মাসের হিসাব আছে): ","Removed this month (previous months kept): ")+_excluded.map(function(m){return esc(m.name)+' <button class="small ghost" onclick="reactivateMessMember(\''+jsq(m.id)+'\')">'+L("আবার যোগ করো","Add back")+"</button>";}).join(" ")+"</p>";
- var opts=monthMembers.map(function(m){return '<option value="'+jsq(m.id)+'">'+esc(m.name)+"</option>";}).join("");
+ if(_excluded.length)h+='<p class="muted">'+L("এই মাসে বাদ (আগের মাসের হিসাব আছে): ","Removed this month (previous months kept): ")+_excluded.map(function(m){return noTr(m.name)+' <button class="small ghost" onclick="reactivateMessMember(\''+jsq(m.id)+'\')">'+L("আবার যোগ করো","Add back")+"</button>";}).join(" ")+"</p>";
+ var opts=monthMembers.map(function(m){return '<option value="'+jsq(m.id)+'">'+noTr(m.name)+"</option>";}).join("");
  if(count)h+='<h3>'+icon("cash")+L("জমা যোগ করো","Add deposit")+'</h3><label>'+t("name")+'</label><select id="mdMember">'+opts+'</select><div class="row"><div><label>'+t("amount")+'</label><input id="mdAmt" inputmode="decimal" placeholder="0.00"></div><div><label>'+t("date")+'</label><input id="mdDate" type="date" value="'+today()+'"></div></div><label>'+t("note")+'</label><input id="mdNote"><button onclick="addMessDeposit()">+ '+L("জমা","Deposit")+"</button>";
  if(count)h+='<h3>'+icon("cart")+L("বাজার যোগ করো","Add bazaar expense")+'</h3><label>'+L("কে বাজার করেছে","Who spent")+'</label><select id="meMember">'+opts+'</select><label>'+L("কী বাজার / উদ্দেশ্য","Item / purpose")+'</label><input id="meTitle" placeholder="'+L("যেমন: চাল, ডাল, মুরগি","e.g. rice, lentils, chicken")+'"><div class="row"><div><label>'+t("amount")+'</label><input id="meAmt" inputmode="decimal" placeholder="0.00"></div><div><label>'+t("date")+'</label><input id="meDate" type="date" value="'+today()+'"></div></div><button onclick="addMessExpense()">+ '+L("বাজার","Bazaar")+"</button>";
  h+="<h3>"+L("বিস্তারিত ইতিহাস","Details history")+"</h3>";
@@ -2960,7 +2961,7 @@ function msgHtml(){return state.msg?'<div class="msg '+state.msgType+'" style="p
 function txItem(x){
  var inc=x.type==="income",tr=x.category==="transfer";
  var sel=state.bulkMode?'<input type="checkbox" class="bulkChk" '+(state.bulkSel&&state.bulkSel[x.id]?"checked":"")+' onchange="toggleBulkSel(\''+jsq(x.id)+'\',this.checked)" aria-label="'+esc(L("বেছে নাও","Select"))+'">':"";
- return '<div class="item">'+sel+'<span class="catIcon '+(tr?"t-blue":inc?"t-green":catTint(x.category))+'">'+icon(tr?"repeat":catIconName(x.category))+'</span><div class="txMain"><b>'+esc(tr?L("ট্রান্সফার","Transfer"):catName(x.category))+'</b><small>'+esc(x.date)+(x.note?" • "+esc(x.note):"")+'</small></div><div class="txRight"><div class="amt '+(tr?"":inc?"pos":"neg")+'">'+(tr?"⇄ ":inc?"+":"−")+fmtTx(x)+'</div><div class="txActs">'+(x.receipt_data?'<button class="iconbtn" aria-label="'+esc(L("রসিদ","Receipt"))+'" onclick="viewReceipt(\''+jsq(x.id)+'\')">'+icon("image")+"</button>":"")+'<button class="iconbtn" aria-label="'+esc(L("এডিট","Edit"))+'" onclick="editTx(\''+jsq(x.id)+'\')">'+icon("pencil")+'</button><button class="iconbtn dangerBtn" aria-label="'+esc(L("মুছুন","Delete"))+'" onclick="delRow(\'transactions\',\''+jsq(x.id)+'\')">'+icon("trash")+"</button></div></div></div>";
+ return '<div class="item">'+sel+'<span class="catIcon '+(tr?"t-blue":inc?"t-green":catTint(x.category))+'">'+icon(tr?"repeat":catIconName(x.category))+'</span><div class="txMain"><b>'+esc(tr?L("ট্রান্সফার","Transfer"):catName(x.category))+'</b><small>'+esc(x.date)+(x.note?" • "+noTr(x.note):"")+'</small></div><div class="txRight"><div class="amt '+(tr?"":inc?"pos":"neg")+'">'+(tr?"⇄ ":inc?"+":"−")+fmtTx(x)+'</div><div class="txActs">'+(x.receipt_data?'<button class="iconbtn" aria-label="'+esc(L("রসিদ","Receipt"))+'" onclick="viewReceipt(\''+jsq(x.id)+'\')">'+icon("image")+"</button>":"")+'<button class="iconbtn" aria-label="'+esc(L("এডিট","Edit"))+'" onclick="editTx(\''+jsq(x.id)+'\')">'+icon("pencil")+'</button><button class="iconbtn dangerBtn" aria-label="'+esc(L("মুছুন","Delete"))+'" onclick="delRow(\'transactions\',\''+jsq(x.id)+'\')">'+icon("trash")+"</button></div></div></div>";
 }
 function toggleBulkSel(id,on){state.bulkSel=state.bulkSel||{};if(on)state.bulkSel[id]=1;else delete state.bulkSel[id];var el=document.getElementById("bulkBar");if(el)el.innerHTML=bulkBarHtml();}
 function bulkBarHtml(){
@@ -3114,7 +3115,7 @@ function catIconName(c){return {food:"cart",eating_out:"meal",rent:"home",transp
 function catTint(c){return {food:"t-green",eating_out:"t-orange",rent:"t-purple",transport:"t-blue",mobile:"t-teal",shopping:"t-pink",family:"t-pink",party:"t-amber",tour:"t-teal",cigarette:"t-orange",debt_repayment:"t-indigo",salary:"t-green",overtime:"t-teal",tips:"t-amber",receivable:"t-green",borrowed:"t-blue",remittance:"t-indigo",instalment:"t-blue",other:"t-teal"}[c]||"t-green";}
 function homeTxRow(x){
  var inc=x.type==="income",hid=balHidden();
- return '<div class="txRow"><span class="txIc '+catTint(x.category)+'">'+icon(catIconName(x.category))+'</span><div class="txMid"><b>'+esc(catName(x.category))+'</b><small>'+esc(x.date)+(x.note?" • "+esc(x.note):"")+'</small></div><div class="txAmt '+(inc?"pos":"neg")+'">'+(hid?"••••":(inc?"+":"−")+fmtTx(x))+'</div><button class="txDel" aria-label="'+esc(L("মুছুন","Delete"))+'" onclick="delRow(\'transactions\',\''+jsq(x.id)+'\')">'+icon("trash")+'</button></div>';
+ return '<div class="txRow"><span class="txIc '+catTint(x.category)+'">'+icon(catIconName(x.category))+'</span><div class="txMid"><b>'+esc(catName(x.category))+'</b><small>'+esc(x.date)+(x.note?" • "+noTr(x.note):"")+'</small></div><div class="txAmt '+(inc?"pos":"neg")+'">'+(hid?"••••":(inc?"+":"−")+fmtTx(x))+'</div><button class="txDel" aria-label="'+esc(L("মুছুন","Delete"))+'" onclick="delRow(\'transactions\',\''+jsq(x.id)+'\')">'+icon("trash")+'</button></div>';
 }
 
 
@@ -3363,7 +3364,7 @@ function viewHome(){
    notifyOnce("salary",t("app"),salMsg,"salary");
  }
  if(soon.length){
-    sec.alerts+='<div class="card alertCard homeAlert"><h3>'+icon("bell")+' '+L("কিস্তির সময় হয়েছে","Instalment due")+"</h3>"+soon.map(function(i){var d=Math.round((new Date(i.due_date)-new Date(today()))/86400000);var when=d<0?L("মেয়াদ পেরিয়েছে","Overdue"):d===0?L("আজ","Today"):L("আগামীকাল","Tomorrow");return '<div class="item"><div><b>'+esc(i.title)+'</b><div class="muted">'+when+" • "+esc(i.due_date)+'</div></div><div class="amt">'+fmtRow(i)+"</div></div>";}).join("")+"</div>";
+    sec.alerts+='<div class="card alertCard homeAlert"><h3>'+icon("bell")+' '+L("কিস্তির সময় হয়েছে","Instalment due")+"</h3>"+soon.map(function(i){var d=Math.round((new Date(i.due_date)-new Date(today()))/86400000);var when=d<0?L("মেয়াদ পেরিয়েছে","Overdue"):d===0?L("আজ","Today"):L("আগামীকাল","Tomorrow");return '<div class="item"><div><b>'+noTr(i.title)+'</b><div class="muted">'+when+" • "+esc(i.due_date)+'</div></div><div class="amt">'+fmtRow(i)+"</div></div>";}).join("")+"</div>";
    notifyOnce("inst",t("app"),L("কিস্তির সময় হয়েছে: ","Instalment due: ")+soon[0].title+" "+fmtRow(soon[0]),"inst");
  }
  sec.alerts+=shareCardHtml();
@@ -3395,13 +3396,13 @@ function viewHome(){
  /* due instalments + debts summary */
  sec.instalments="";
  if(due.length)sec.instalments='<div class="secHeadRow"><h2>'+t("inst")+" ("+due.length+')</h2><button class="seeAll" onclick="homeOpen(\'inst\')">'+L("সব দেখুন","See all")+' ›</button></div><div class="card recentCard">'
-  +due.slice(0,3).map(function(i){return '<div class="txRow"><span class="txIc t-blue">'+icon("calendar")+'</span><div class="txMid"><b>'+esc(i.title)+'</b><small>'+esc(i.provider)+" • "+esc(i.due_date)+'</small></div><div class="txAmt">'+amt(i.amount)+'</div></div>';}).join("")+"</div>";
+  +due.slice(0,3).map(function(i){return '<div class="txRow"><span class="txIc t-blue">'+icon("calendar")+'</span><div class="txMid"><b>'+noTr(i.title)+'</b><small>'+esc(i.provider)+" • "+esc(i.due_date)+'</small></div><div class="txAmt">'+amt(i.amount)+'</div></div>';}).join("")+"</div>";
  sec.debts="";
  if(recv||pay)sec.debts='<div class="card"><h3 style="margin-top:2px">'+icon("users")+t("debts")+'</h3><div class="statRow"><div><small>'+t("totalRecv")+'</small><b class="pos">'+(hid?"••••••":fmtGrouped(state.debts.filter(function(d){return !d.settled;}),"receivable"))+'</b></div><div><small>'+t("totalPay")+'</small><b class="neg">'+(hid?"••••••":fmtGrouped(state.debts.filter(function(d){return !d.settled;}),"payable"))+"</b></div></div></div>";
  /* savings goal progress */
  sec.goals="";
  if(state.goals.length){var g=state.goals[0],pct=g.target_amount?Math.min(100,Math.round((Number(g.saved_amount)||0)/Number(g.target_amount)*100)):0;
-sec.goals='<div class="card goalHome"><div class="item" style="border:none;padding:0"><span class="txIc t-green">'+icon("target")+'</span><div class="txMid"><b>'+esc(g.title)+'</b><small>'+amt(g.saved_amount)+" / "+amt(g.target_amount)+" ("+pct+'%)</small></div><button class="small" onclick="homeOpen(\'goals\')">'+L("জমা করুন","Save")+'</button></div><div class="bar goalBar"><i style="width:'+pct+'%"></i></div></div>';}
+sec.goals='<div class="card goalHome"><div class="item" style="border:none;padding:0"><span class="txIc t-green">'+icon("target")+'</span><div class="txMid"><b>'+noTr(g.title)+'</b><small>'+amt(g.saved_amount)+" / "+amt(g.target_amount)+" ("+pct+'%)</small></div><button class="small" onclick="homeOpen(\'goals\')">'+L("জমা করুন","Save")+'</button></div><div class="bar goalBar"><i style="width:'+pct+'%"></i></div></div>';}
  /* recent transactions */
  sec.recent='<div class="secHeadRow"><h2>'+L("সাম্প্রতিক লেনদেন","Recent transactions")+'</h2><button class="seeAll" onclick="goTab(\'history\')">'+L("সব দেখুন","See all")+' ›</button></div>'
   +'<div class="card recentCard">'+(state.tx.length?state.tx.slice(0,6).map(homeTxRow).join(""):'<p class="empty">'+t("empty")+"</p>")+"</div>";
@@ -4069,7 +4070,7 @@ function analyticsHtml(){
  var rec=(state.recurring||[]).filter(function(r){return r.active;});
  var recTot=rec.reduce(function(a,r){return a+(Number(r.amount)||0);},0);
  var due=(state.inst||[]).filter(function(i){return !i.paid;}).sort(function(a,b){return String(a.due_date)<String(b.due_date)?-1:1;})[0];
- h+='<div class="insightRow"><div class="insight"><small>🎯 '+L("সঞ্চয়ের লক্ষ্য","Savings goal")+'</small><b>'+(g?gp+"%":"—")+'</b><small>'+(g?esc(g.title):L("লক্ষ্য বসাও","Set a goal"))+'</small></div><div class="insight"><small>⚠️ '+L("বাজেট সতর্কতা","Budget alerts")+'</small><b>'+bw+'</b><small>'+L("৮০% পার হলে জানাবে","Warns at 80%")+'</small></div></div>';
+ h+='<div class="insightRow"><div class="insight"><small>🎯 '+L("সঞ্চয়ের লক্ষ্য","Savings goal")+'</small><b>'+(g?gp+"%":"—")+'</b><small>'+(g?noTr(g.title):L("লক্ষ্য বসাও","Set a goal"))+'</small></div><div class="insight"><small>⚠️ '+L("বাজেট সতর্কতা","Budget alerts")+'</small><b>'+bw+'</b><small>'+L("৮০% পার হলে জানাবে","Warns at 80%")+'</small></div></div>';
  h+='<div class="insightRow"><div class="insight"><small>🔁 '+L("রিকারিং খরচ","Recurring")+'</small><b>'+fmt(recTot)+'</b><small>'+rec.length+" "+L("টা চালু","active")+'</small></div><div class="insight"><small>⏰ '+L("পরের কিস্তি","Next instalment")+'</small><b>'+(due?fmt(due.amount):"—")+'</b><small>'+(due?esc(due.due_date):L("কিস্তি নেই","None due"))+'</small></div></div></div>';
  return h;
 }
@@ -5126,12 +5127,12 @@ function instBodyHtml(){
  var late=(state.inst||[]).filter(function(i){return !i.paid&&String(i.due_date)<today();});
  var dueToday=(state.inst||[]).filter(function(i){return !i.paid&&String(i.due_date)===today();});
  var h=suggHtml();
- if(late.length)h+='<div class="card alertCard"><h3>⚠️ '+L("দেরি হয়ে গেছে","Late / overdue")+" ("+late.length+")</h3>"+late.map(function(i){var d=Math.round((new Date(today())-new Date(i.due_date))/86400000);return '<div class="muted"><b>'+esc(i.title)+"</b> • "+fmtRow(i)+" • "+d+" "+L("দিন দেরি","days late")+"</div>";}).join("")+"</div>";
- if(dueToday.length)h+='<div class="card alertCard"><h3>⏰ '+L("আজ কিস্তির দিন","Due today")+"</h3>"+dueToday.map(function(i){return '<div class="muted"><b>'+esc(i.title)+"</b> • "+fmtRow(i)+"</div>";}).join("")+"</div>";
+ if(late.length)h+='<div class="card alertCard"><h3>⚠️ '+L("দেরি হয়ে গেছে","Late / overdue")+" ("+late.length+")</h3>"+late.map(function(i){var d=Math.round((new Date(today())-new Date(i.due_date))/86400000);return '<div class="muted"><b>'+noTr(i.title)+"</b> • "+fmtRow(i)+" • "+d+" "+L("দিন দেরি","days late")+"</div>";}).join("")+"</div>";
+ if(dueToday.length)h+='<div class="card alertCard"><h3>⏰ '+L("আজ কিস্তির দিন","Due today")+"</h3>"+dueToday.map(function(i){return '<div class="muted"><b>'+noTr(i.title)+"</b> • "+fmtRow(i)+"</div>";}).join("")+"</div>";
  h+=instCalendarHtml();
  h+=(state.inst.length?state.inst.slice().sort(function(a,b){return String(a.due_date)<String(b.due_date)?-1:1;}).map(function(i){
    var isLate=!i.paid&&String(i.due_date)<today();
-   return '<div class="item"><div style="flex:1"><b>'+esc(i.title)+'</b><div class="muted">'+esc(i.provider)+" • "+esc(i.due_date)+" • "+(i.paid?t("paid"):isLate?'<span class="neg">⚠️ '+L("দেরি","Late")+"</span>":t("unpaid"))+'</div></div><div class="amt">'+fmtRow(i)+'</div>'+(!i.paid?'<button class="small ghost" onclick="partialInst(\''+jsq(i.id)+'\')">'+L("আংশিক","Partial")+"</button>":"")+'<button class="small '+(i.paid?"ghost":"")+'" onclick="toggleInst(\''+jsq(i.id)+"',"+(!i.paid)+')">'+(i.paid?icon("undo"):icon("check"))+'</button><button class="iconbtn" aria-label="'+esc(L("মুছুন","Delete"))+'" onclick="delRow(null,\''+jsq(i.id)+'\',\'delete_instalment_with_expense\')">'+icon("trash")+"</button></div>";
+   return '<div class="item"><div style="flex:1"><b>'+noTr(i.title)+'</b><div class="muted">'+esc(i.provider)+" • "+esc(i.due_date)+" • "+(i.paid?t("paid"):isLate?'<span class="neg">⚠️ '+L("দেরি","Late")+"</span>":t("unpaid"))+'</div></div><div class="amt">'+fmtRow(i)+'</div>'+(!i.paid?'<button class="small ghost" onclick="partialInst(\''+jsq(i.id)+'\')">'+L("আংশিক","Partial")+"</button>":"")+'<button class="small '+(i.paid?"ghost":"")+'" onclick="toggleInst(\''+jsq(i.id)+"',"+(!i.paid)+')">'+(i.paid?icon("undo"):icon("check"))+'</button><button class="iconbtn" aria-label="'+esc(L("মুছুন","Delete"))+'" onclick="delRow(null,\''+jsq(i.id)+'\',\'delete_instalment_with_expense\')">'+icon("trash")+"</button></div>";
  }).join(""):'<p class="empty">'+t("empty")+"</p>");
  h+='<label>'+t("title")+'</label><input id="ititle"><div class="row"><div><label>'+t("amount")+'</label><input id="iamt" inputmode="decimal"></div><div><label>'+t("due")+'</label><input id="idate" type="date" value="'+today()+'"></div></div><label>'+t("provider")+'</label><input id="iprovider" value="Tabby"><button onclick="addInst()">'+icon("plus")+t("inst")+"</button>";
  return h;
@@ -5157,12 +5158,12 @@ function debtLedgerHtml(){
  if(!people.length)return "";
  var h='<h3>📒 '+L("ব্যক্তি অনুযায়ী লেজার","Ledger by person")+"</h3>";
  h+=people.map(function(p){var net=p.recv-p.pay;
-  return '<button class="item" style="width:100%;background:none;border:none;border-bottom:1px solid var(--line);box-shadow:none;color:var(--text);text-align:start;margin:0;padding:13px 0" onclick="state.debtPerson=state.debtPerson===\''+jsq(p.name)+'\'?null:\''+jsq(p.name)+'\';render()"><span class="catIcon t-purple">'+icon("users")+'</span><span style="flex:1"><b>'+esc(p.name)+'</b><span class="muted" style="display:block">'+L("পাওনা","Receivable")+" "+fmt(p.recv)+" • "+L("দেনা","Payable")+" "+fmt(p.pay)+" • "+p.count+" "+L("টা হিসাব","entries")+'</span></span><span class="amt '+(net>=0?"pos":"neg")+'">'+fmt(net)+"</span></button>";
+  return '<button class="item" style="width:100%;background:none;border:none;border-bottom:1px solid var(--line);box-shadow:none;color:var(--text);text-align:start;margin:0;padding:13px 0" onclick="state.debtPerson=state.debtPerson===\''+jsq(p.name)+'\'?null:\''+jsq(p.name)+'\';render()"><span class="catIcon t-purple">'+icon("users")+'</span><span style="flex:1"><b>'+noTr(p.name)+'</b><span class="muted" style="display:block">'+L("পাওনা","Receivable")+" "+fmt(p.recv)+" • "+L("দেনা","Payable")+" "+fmt(p.pay)+" • "+p.count+" "+L("টা হিসাব","entries")+'</span></span><span class="amt '+(net>=0?"pos":"neg")+'">'+fmt(net)+"</span></button>";
  }).join("");
  if(state.debtPerson){
   var hist=(state.tx||[]).filter(function(x){return String(x.note||"").indexOf("[debt] "+state.debtPerson)>-1;});
-  h+='<div class="card" style="padding:14px 16px"><b>'+esc(state.debtPerson)+" — "+L("আংশিক পেমেন্টের ইতিহাস","Partial payment history")+"</b>"
-    +(hist.length?hist.map(function(x){return '<div class="item"><div style="flex:1"><b>'+esc(x.note)+'</b><div class="muted">'+esc(x.date)+'</div></div><div class="amt '+(x.type==="income"?"pos":"neg")+'">'+(x.type==="income"?"+":"−")+fmtTx(x)+"</div></div>";}).join(""):'<p class="empty">'+L("এখনো আংশিক পেমেন্ট নেই।","No partial payments yet.")+"</p>")+"</div>";
+  h+='<div class="card" style="padding:14px 16px"><b>'+noTr(state.debtPerson)+" — "+L("আংশিক পেমেন্টের ইতিহাস","Partial payment history")+"</b>"
+    +(hist.length?hist.map(function(x){return '<div class="item"><div style="flex:1"><b>'+noTr(x.note)+'</b><div class="muted">'+esc(x.date)+'</div></div><div class="amt '+(x.type==="income"?"pos":"neg")+'">'+(x.type==="income"?"+":"−")+fmtTx(x)+"</div></div>";}).join(""):'<p class="empty">'+L("এখনো আংশিক পেমেন্ট নেই।","No partial payments yet.")+"</p>")+"</div>";
  }
  return h;
 }
@@ -5173,7 +5174,7 @@ function debtsBodyHtml(){
  h+=debtLedgerHtml();
  var list=state.debts.filter(function(d){return d.kind===state.debtKind&&(!state.debtPerson||(d.name||"").trim()===state.debtPerson);});
  h+=list.length?list.map(function(d){
-   return '<div class="item" style="'+(d.settled?"opacity:.45":"")+'"><div style="flex:1"><b>'+esc(d.name)+"</b>"+(d.note?' <span class="muted">'+esc(d.note)+"</span>":"")+'<div class="muted">'+esc(d.date)+(d.settled?" • "+t("settled"):"")+'</div></div><div class="amt">'+fmt(d.amount)+'</div>'+(!d.settled?'<button class="small ghost" onclick="partialDebt(\''+jsq(d.id)+'\')">'+L("আংশিক","Partial")+"</button>":"")+'<button class="small '+(d.settled?"ghost":"")+'" onclick="toggleDebt(\''+jsq(d.id)+"',"+(!d.settled)+')">'+(d.settled?icon("undo"):icon("check"))+'</button><button class="iconbtn" aria-label="'+esc(L("মুছুন","Delete"))+'" onclick="delRow(\'debts\',\''+jsq(d.id)+'\')">'+icon("trash")+"</button></div>";
+   return '<div class="item" style="'+(d.settled?"opacity:.45":"")+'"><div style="flex:1"><b>'+noTr(d.name)+"</b>"+(d.note?' <span class="muted">'+noTr(d.note)+"</span>":"")+'<div class="muted">'+esc(d.date)+(d.settled?" • "+t("settled"):"")+'</div></div><div class="amt">'+fmt(d.amount)+'</div>'+(!d.settled?'<button class="small ghost" onclick="partialDebt(\''+jsq(d.id)+'\')">'+L("আংশিক","Partial")+"</button>":"")+'<button class="small '+(d.settled?"ghost":"")+'" onclick="toggleDebt(\''+jsq(d.id)+"',"+(!d.settled)+')">'+(d.settled?icon("undo"):icon("check"))+'</button><button class="iconbtn" aria-label="'+esc(L("মুছুন","Delete"))+'" onclick="delRow(\'debts\',\''+jsq(d.id)+'\')">'+icon("trash")+"</button></div>";
  }).join(""):'<p class="empty">'+t("empty")+"</p>";
  h+='<label>'+t("name")+'</label><div class="row" style="align-items:center"><input id="dname" style="flex:1"><button class="small ghost" style="flex:0 0 auto" onclick="pickContact(\'dname\')">'+icon("users")+L("কন্টাক্ট","Contacts")+"</button></div>"+'<div class="row"><div><label>'+t("amount")+'</label><input id="damt" inputmode="decimal"></div><div><label>'+t("date")+'</label><input id="ddate" type="date" value="'+today()+'"></div></div><label>'+t("note")+'</label><input id="dnote" placeholder="'+(L("কিসের জন্য","What for"))+'"><button onclick="addDebt()">'+icon("plus")+t("add")+"</button>";
  return h;
@@ -5188,7 +5189,7 @@ function goalsBodyHtml(){
   var acc=0,grad=gs>0?state.goals.map(function(g,i){var v=Number(g.saved_amount)||0;var a=acc/gs*360;acc+=v;var b=acc/gs*360;return cols[i%cols.length]+" "+a+"deg "+b+"deg";}).join(","):"var(--card2) 0deg 360deg";
   h+='<div class="card anCard" style="margin:0 0 14px"><h3 style="margin-top:0">🎯 '+L("সঞ্চয়ের লক্ষ্য চার্ট","Savings goals chart")+'</h3>'
    +'<div class="anGrid"><div class="sdDonut" style="background:conic-gradient('+grad+')"><div class="sdDonutIn"><b>'+gp+'%</b><small>'+L("পূর্ণ","complete")+'</small></div></div>'
-   +'<div class="sdLegend">'+state.goals.map(function(g,i){var pc=g.target_amount?Math.round((Number(g.saved_amount)||0)/Number(g.target_amount)*100):0;var rem=Math.max(0,(Number(g.target_amount)||0)-(Number(g.saved_amount)||0));return '<div class="sdLeg"><span class="sdDot" style="background:'+cols[i%cols.length]+'"></span><span>'+esc(g.title)+'</span><b>'+pc+'%</b></div><div class="muted" style="font-size:12px">'+L("বাকি ","Remaining ")+fmt(rem)+" • "+L("মাসে জমালে (৬ মাসে) ","Save/month (6 mo) ")+fmt(rem/6)+"</div>";}).join("")+"</div></div>"
+   +'<div class="sdLegend">'+state.goals.map(function(g,i){var pc=g.target_amount?Math.round((Number(g.saved_amount)||0)/Number(g.target_amount)*100):0;var rem=Math.max(0,(Number(g.target_amount)||0)-(Number(g.saved_amount)||0));return '<div class="sdLeg"><span class="sdDot" style="background:'+cols[i%cols.length]+'"></span><span>'+noTr(g.title)+'</span><b>'+pc+'%</b></div><div class="muted" style="font-size:12px">'+L("বাকি ","Remaining ")+fmt(rem)+" • "+L("মাসে জমালে (৬ মাসে) ","Save/month (6 mo) ")+fmt(rem/6)+"</div>";}).join("")+"</div></div>"
    +'<p class="muted">'+L("মোট জমা ","Total saved ")+"<b>"+fmt(gs)+"</b> / "+fmt(gt)+"</p></div>";
  }
  if(state.goalsMissing)h+='<p class="muted">'+L("সঞ্চয়ের লক্ষ্য সেটআপ চলছে, শীঘ্রই চালু হবে।","Savings goals setup is in progress.")+"</p>";
@@ -5197,7 +5198,7 @@ function goalsBodyHtml(){
    var editing=state.editGoalId===g.id;
    var draft=(editing&&state.editGoalDraft&&state.editGoalDraft.id===g.id)?state.editGoalDraft:null;
    var editForm=editing?('<div style="margin-top:12px"><label>'+L("লক্ষ্যের নাম","Goal name")+'</label><input id="getitle-'+jsq(g.id)+'" value="'+esc(draft?draft.title:g.title)+'"><div class="row"><div><label>'+L("মোট লক্ষ্য ("+curCode()+")","Target ("+curCode()+")")+'</label><input id="getarget-'+jsq(g.id)+'" inputmode="decimal" value="'+esc(draft?draft.target:(g.target_amount==null?"":g.target_amount))+'"></div><div><label>'+L("এখন পর্যন্ত জমা","Saved so far")+'</label><input id="gesaved-'+jsq(g.id)+'" inputmode="decimal" value="'+esc(draft?draft.saved:(g.saved_amount==null?"0":g.saved_amount))+'"></div></div><div class="row" style="margin-top:10px"><button class="small" style="flex:1" onclick="saveGoal(\''+jsq(g.id)+'\')">'+icon("check")+L("সেভ করো","Save")+'</button><button class="small ghost" style="flex:1" onclick="cancelEditGoal()">'+L("বাতিল","Cancel")+"</button></div></div>"):"";
-   return '<div style="margin:14px 0"><div class="item" style="border:none;padding:0"><b style="flex:1">'+esc(g.title)+'</b><b class="amt">'+fmt(g.saved_amount)+" / "+fmt(g.target_amount)+" ("+pct+"%)</b>"+'<button class="iconbtn" aria-label="'+L("এডিট","Edit")+'" title="'+L("এডিট","Edit")+'" onclick="editGoal(\''+jsq(g.id)+'\')">'+icon("pencil")+'</button><button class="iconbtn" aria-label="'+L("মুছো","Delete")+'" title="'+L("মুছো","Delete")+'" onclick="delGoal(\''+jsq(g.id)+'\')">'+icon("trash")+"</button></div>"+
+   return '<div style="margin:14px 0"><div class="item" style="border:none;padding:0"><b style="flex:1">'+noTr(g.title)+'</b><b class="amt">'+fmt(g.saved_amount)+" / "+fmt(g.target_amount)+" ("+pct+"%)</b>"+'<button class="iconbtn" aria-label="'+L("এডিট","Edit")+'" title="'+L("এডিট","Edit")+'" onclick="editGoal(\''+jsq(g.id)+'\')">'+icon("pencil")+'</button><button class="iconbtn" aria-label="'+L("মুছো","Delete")+'" title="'+L("মুছো","Delete")+'" onclick="delGoal(\''+jsq(g.id)+'\')">'+icon("trash")+"</button></div>"+
    '<div class="bar goalBar"><i style="width:'+pct+'%"></i></div>'+editForm+
    '<div class="row" style="margin-top:10px;align-items:center"><input id="gadd-'+jsq(g.id)+'" inputmode="decimal" placeholder="'+L("আরো জমা","Add savings")+'"><button class="small" style="flex:0 0 auto" onclick="addToGoal(\''+jsq(g.id)+"',"+(Number(g.saved_amount)||0)+')">'+icon("plus")+L("জমা দাও","Add")+"</button></div>"+goalPlanHtml(g)+"</div>";
  }).join(""):'<p class="empty">'+L("এখনো লক্ষ্য নেই — যেমন: দেশে বাড়ির জন্য।","No goals yet — e.g. a house back home.")+"</p>";
@@ -5255,7 +5256,7 @@ function billSplitBodyHtml(){
  +'<button onclick="addBillSplit()">'+L("ভাগ করে হিসাব করো","Split it")+'</button>';
  if(list.length)h+='<h3>'+L("আগের ভাগ","Previous splits")+'</h3>'+list.map(function(b){
    var each=b.people.length?b.amount/b.people.length:0;
-   return '<div class="item"><div><b>'+esc(b.title)+'</b><div class="muted">'+esc(b.date)+' • '+b.people.length+L(" জন"," people")+' • '+L("জনপ্রতি ","each ")+fmt(each)+'</div><div class="muted">'+b.people.map(esc).join(", ")+'</div></div><div class="amt">'+fmt(b.amount)+'<div><button class="small ghost" onclick="shareBillSplit(\''+b.id+'\')">'+L("শেয়ার","Share")+'</button> <button class="small ghost" onclick="delBillSplit(\''+b.id+'\')">'+L("মুছুন","Delete")+'</button></div></div></div>';
+   return '<div class="item"><div><b>'+noTr(b.title)+'</b><div class="muted">'+esc(b.date)+' • '+b.people.length+L(" জন"," people")+' • '+L("জনপ্রতি ","each ")+fmt(each)+'</div><div class="muted">'+b.people.map(noTr).join(", ")+'</div></div><div class="amt">'+fmt(b.amount)+'<div><button class="small ghost" onclick="shareBillSplit(\''+b.id+'\')">'+L("শেয়ার","Share")+'</button> <button class="small ghost" onclick="delBillSplit(\''+b.id+'\')">'+L("মুছুন","Delete")+'</button></div></div></div>';
  }).join("");
  return h;
 }
@@ -6269,7 +6270,7 @@ function recurringBodyHtml(){
  }
  h+='<p class="muted">'+L("বাসা ভাড়া, মোবাইল বিলের মতো নির্দিষ্ট খরচ প্রতি মাসে নিজে নিজে হিসাবে বসে যাবে।","Fixed costs like rent and mobile bills will be added automatically every month.")+"</p>";
  h+=(state.recurring||[]).length?state.recurring.map(function(r){
-  return '<div class="proRow"><div class="proRowMain"><b>'+esc(r.title)+'</b><small>'+esc(catName(r.category))+" • "+L("প্রতি মাসের","Day")+" "+r.day_of_month+" • "+fmtCur(r.currency||curCode(),r.amount)+(r.active?"":" • "+L("বন্ধ","Off"))+'</small></div>'+
+  return '<div class="proRow"><div class="proRowMain"><b>'+noTr(r.title)+'</b><small>'+esc(catName(r.category))+" • "+L("প্রতি মাসের","Day")+" "+r.day_of_month+" • "+fmtCur(r.currency||curCode(),r.amount)+(r.active?"":" • "+L("বন্ধ","Off"))+'</small></div>'+
   '<button class="small '+(r.active?"ghost":"")+'" onclick="toggleRecurring(\''+jsq(r.id)+'\','+(!r.active)+')">'+(r.active?L("বন্ধ করো","Turn off"):L("চালু করো","Turn on"))+'</button><button class="iconbtn" aria-label="'+esc(L("মুছুন","Delete"))+'" onclick="delRecurring(\''+jsq(r.id)+'\')">'+icon("trash")+"</button></div>";}).join("")
   :'<p class="empty">'+L("এখনো রিকারিং খরচ নেই।","No recurring expenses yet.")+"</p>";
  var opts=EXP_CATS.map(function(c){return '<option value="'+c[0]+'">'+esc(catName(c[0]))+"</option>";}).join("");
@@ -7651,11 +7652,11 @@ window.messHtml=function(){
   +'<p class="muted">'+reportMonthLabel(pm)+": "+L("জমা ","deposits ")+fmt(prev.totalDep)+" − "+L("বাজার ","bazaar ")+fmt(prev.totalExp)
   +" = <b>"+fmt(carry)+"</b></p>"
   +(prev.members.length?prev.members.map(function(m){var b=prev.bal(m);
-    return '<div class="item"><div style="flex:1"><b>'+esc(m.name)+'</b><div class="muted">'+
+    return '<div class="item"><div style="flex:1"><b>'+noTr(m.name)+'</b><div class="muted">'+
      (b.bal>=0?L("ফেরত পাবে / পরের মাসে জমা","Refund / carried as deposit"):L("আরো দেবে / পরের মাসে বাকি","Due / carried as due"))+
      '</div></div><div class="amt '+(b.bal>=0?"pos":"neg")+'">'+fmt(Math.abs(b.bal))+"</div></div>";}).join(""):"")
   +(prev.members.some(function(m){return m._orphan;})?'<p class="muted">⚠️ '+prev.members.filter(function(m){return m._orphan;}).map(function(m){
-     return esc(m.name)+L("-এর জমার রেকর্ড পাওয়া যাচ্ছে না (আগের ভার্সনে সদস্য মুছতে গিয়ে মুছে গেছে)। তাকে আবার যোগ করে "+reportMonthLabel(pm)+" মাসে তার জমাটা যোগ করলেই ওপেনিং ঠিক হবে। ",
+     return noTr(m.name)+L("-এর জমার রেকর্ড পাওয়া যাচ্ছে না (আগের ভার্সনে সদস্য মুছতে গিয়ে মুছে গেছে)। তাকে আবার যোগ করে "+reportMonthLabel(pm)+" মাসে তার জমাটা যোগ করলেই ওপেনিং ঠিক হবে। ",
       "'s deposit record is missing (deleted with the member in an old version). Add them back and re-add their "+reportMonthLabel(pm)+" deposit to fix the opening. ")
       +'<button class="small ghost" onclick="restoreMessOrphan(\''+jsq(m.name)+'\',\''+pm+'\')">'+L("আবার যোগ করো","Add back")+"</button>";}).join(" ")+"</p>":"")
   +'<p><b>'+L("এই মাসে ওপেনিংসহ বাকি: ","This month remaining incl. opening: ")+fmt(carry+cur.totalDep-cur.totalExp)+"</b></p></div>";
@@ -7667,7 +7668,7 @@ window.messHtml=function(){
      +'<button class="iconbtn" onclick="ehMessReceiptDel(\''+jsq(r.id)+'\')">'+icon("trash")+"</button></div>";}).join("")
   +"</div>";
  if(cur.members.length)extra+='<div class="card"><h3 style="margin-top:0">👤 '+L("সদস্য অনুযায়ী স্টেটমেন্ট PDF","Member statement PDF")+"</h3>"
-  +cur.members.map(function(m){return '<button class="ghost" style="margin:4px 0" onclick="ehMessMemberPdf(\''+jsq(m.id)+'\')">'+icon("chart")+esc(m.name)+" PDF</button>";}).join("")+"</div>";
+  +cur.members.map(function(m){return '<button class="ghost" style="margin:4px 0" onclick="ehMessMemberPdf(\''+jsq(m.id)+'\')">'+icon("chart")+noTr(m.name)+" PDF</button>";}).join("")+"</div>";
  return h+extra;
 };
 window.ehMessReceiptChosen=function(input){
@@ -7750,7 +7751,7 @@ window.goalsBodyHtml=function(){
  extra+=(state.goals||[]).length?(state.goals||[]).map(function(g){
   var dead=dl[g.id]||"",rem=Math.max(0,num(g.target_amount)-num(g.saved_amount));
   var months=dead?Math.max(1,(new Date(dead)-new Date(today()))/2592000000):0;
-  return '<label>'+esc(g.title)+'</label><input type="date" value="'+esc(dead)+'" onchange="ehGoalDeadline(\''+jsq(g.id)+'\',this.value)">'
+  return '<label>'+noTr(g.title)+'</label><input type="date" value="'+esc(dead)+'" onchange="ehGoalDeadline(\''+jsq(g.id)+'\',this.value)">'
    +(dead?'<p class="muted">'+L("শেষ তারিখের মধ্যে পৌঁছাতে মাসে লাগবে ","To reach by deadline, save/month ")+"<b>"+fmt(rem/months)+"</b></p>":"");
  }).join(""):'<p class="empty">'+t("empty")+"</p>";
  return h+extra+"</div>";
@@ -7766,7 +7767,7 @@ window.recurringBodyHtml=function(){
   +'<div class="row"><div><label>'+L("ধরন","Type")+'</label><select id="ehRecType"><option value="expense">'+L("খরচ","Expense")+'</option><option value="income">'+L("আয়","Income")+"</option></select></div>"
   +'<div><label>'+L("কতদিন পরপর","Frequency")+'</label><select id="ehRecFreq"><option value="monthly">'+L("প্রতি মাসে","Monthly")+'</option><option value="yearly">'+L("বছরে একবার","Yearly")+"</option></select></div></div>";
  extra+=(state.recurring||[]).map(function(r){var m=meta[r.id]||{};
-  return '<div class="item"><div style="flex:1"><b>'+esc(r.title)+'</b><div class="muted">'
+  return '<div class="item"><div style="flex:1"><b>'+noTr(r.title)+'</b><div class="muted">'
    +(m.type==="income"?L("আয়","Income"):L("খরচ","Expense"))+" • "+(m.freq==="yearly"?L("বাৎসরিক","Yearly"):L("মাসিক","Monthly"))
    +(r.active?"":" • "+L("বন্ধ (ব্যাকফিল হবে না)","Paused (no backfill)"))+"</div></div></div>";}).join("");
  return h+extra+"</div>";
@@ -8189,7 +8190,7 @@ window.emergencyBodyHtml=function(){
   +'<button class="small ghost" style="flex:1" onclick="ehEmHist(\'withdraw\')">− '+L("তোলা","Withdraw")+"</button></div>";
  extra+=hist.length?hist.map(function(x){
   return '<div class="item"><div style="flex:1"><b>'+(x.type==="withdraw"?L("তোলা","Withdraw"):L("জমা","Deposit"))+'</b><div class="muted">'
-   +esc(x.date||"")+(x.note?" • "+esc(x.note):"")+'</div></div><div class="amt '+(x.type==="withdraw"?"neg":"pos")+'">'
+   +esc(x.date||"")+(x.note?" • "+noTr(x.note):"")+'</div></div><div class="amt '+(x.type==="withdraw"?"neg":"pos")+'">'
    +(x.type==="withdraw"?"−":"+")+fmt(x.amount)+"</div></div>";}).join("")
   :'<p class="empty">'+L("এখনো ইতিহাস নেই।","No history yet.")+"</p>";
  return h+extra+"</div>";
