@@ -5583,7 +5583,7 @@ function smartDashHtml(){
  if(!hasRemit)(state.tx||[]).forEach(function(x){if(x.type==="expense"&&x.category==="remittance"&&String(x.date).slice(0,7)===m&&txCur(x)===curCode())sent+=Number(x.amount)||0;});
  var recv=0,pay=0;(state.debts||[]).forEach(function(d){if(!d.settled&&rowCur(d)===curCode()){if(d.kind==="receivable")recv+=Number(d.amount)||0;else pay+=Number(d.amount)||0;}});
  var dueInst=0;(state.inst||[]).forEach(function(i){if(!i.paid&&rowCur(i)===curCode())dueInst+=Number(i.amount)||0;});
- var realSave=tt.mi-tt.me,realBal=tt.balance+recv-pay-dueInst;
+ var realSave=tt.mi-tt.me,netDebt=recv-pay,realBal=tt.balance+netDebt-dueInst;
  var rate=tt.mi>0?Math.round(realSave/tt.mi*100):0;
  var health=financialHealthScore(),score=health.score;
  var scoreLbl=score>=80?L("চমৎকার","Excellent"):score>=60?L("ভালো","Good"):score>=40?L("চলছে","Okay"):L("খেয়াল করো","Watch out");
@@ -5599,14 +5599,13 @@ function smartDashHtml(){
  return '<div class="card sdCard">'
  +'<div class="sdHead"><b>📊 '+L("স্মার্ট ড্যাশবোর্ড","Smart dashboard")+'</b><span class="sdPill">'+L("এই মাস","This month")+'</span></div>'
  +'<div class="sdTop"><div class="sdRing" style="--p:'+score+'"><div class="sdRingIn"><b>'+score+'</b><small>'+scoreLbl+'</small></div></div>'
- +'<div class="sdNet"><div class="sdScoreLbl">❤️ '+L("আর্থিক স্বাস্থ্য স্কোর","Financial Health Score")+'</div><small>'+L("প্রকৃত ব্যালেন্স","Real balance")+'</small><b>'+(hid?"••••••":fmt(realBal))+'</b><p>'+L("ব্যালেন্স + পাওনা − দেনা − বাকি কিস্তি","Balance + receivable − payable − due instalments")+'<br>'+L("সঞ্চয়ের হার ","Savings rate ")+rate+'%</p></div></div>'
+ +'<div class="sdNet"><div class="sdScoreLbl">❤️ '+L("আর্থিক স্বাস্থ্য স্কোর","Financial Health Score")+'</div><small>'+L("প্রকৃত ব্যালেন্স","Real balance")+'</small><b>'+(hid?"••••••":fmt(realBal))+'</b><p>'+L("ব্যালেন্স ","Balance ")+(hid?"":fmt(tt.balance))+" + "+L("পাওনা−দেনা কাটাকাটি করে নেট ","receivable−payable netted ")+(hid?"••••":fmt(netDebt))+" − "+L("বাকি কিস্তি ","due instalments ")+(hid?"":fmt(dueInst))+'<br>'+L("সঞ্চয়ের হার ","Savings rate ")+rate+'%</p></div></div>'
  +'<div class="sdGrid">'
  +cell(L("মাসের আয়","Monthly income"),tt.mi,"#0a8a5f","")
  +cell(L("দেশে পাঠানো","Sent home"),sent,"#3b82f6",L("এই মাসে","this month"))
  +cell(L("মাসের খরচ","Monthly expense"),tt.me,"#d97706","")
  +cell(L("প্রকৃত সঞ্চয়","Real savings"),realSave,realSave>=0?"#0a8a5f":"#cf3f3f",L("আয় − খরচ","Income − expense"))
- +cell(L("পাওনা","Receivable"),recv,"#3ddc97","")
- +cell(L("দেনা","Payable"),pay,"#ec4899","")
+ +cell(L("পাওনা−দেনা (নেট)","Receivable−payable (net)"),netDebt,netDebt>=0?"#3ddc97":"#ec4899",L("পাওনা ","Receivable ")+(hid?"••••":fmt(recv))+" • "+L("দেনা ","Payable ")+(hid?"••••":fmt(pay)))
  +cell(L("বাকি কিস্তি","Due instalments"),dueInst,"#f97316","")
  +cell(L("মোট ব্যালেন্স","Total balance"),tt.balance,"#8b5cf6",L("সব সময়","All time"))
  +'</div>'
@@ -7428,10 +7427,9 @@ window.smartDashHtml=function(){
  var due7=(state.inst||[]).filter(function(i){var dd=ehDaysUntil(i.due_date);return !i.paid&&dd>=0&&dd<=7&&rowCur(i)===curCode();})
   .reduce(function(a,i){return a+num(i.amount);},0);
  var lim=0,sp=0;(state.budgets||[]).forEach(function(b){if((b.currency||curCode())===curCode()){lim+=num(b.monthly_limit);sp+=budgetSpent(b.category,curCode());}});
- var accs=ehLocal("eh_accounts",[]),assets=ehLocal("eh_assets",[]);
- var cash=0,bank=0,wallet=0,accTot=0;
- accs.forEach(function(a){if((a.currency||curCode())!==curCode())return;var v=num(a.balance);accTot+=v;
-  if(a.type==="bank")bank+=v;else if(a.type==="wallet")wallet+=v;else cash+=v;});
+ var assets=ehLocal("eh_assets",[]);
+ var _cb=(typeof cbBalances==="function")?cbBalances(curCode()):{cash:0,bank:0,wallet:0};
+ var cash=_cb.cash,bank=_cb.bank,wallet=_cb.wallet,accTot=cash+bank+wallet;
  var assetTot=assets.filter(function(a){return (a.currency||curCode())===curCode();}).reduce(function(s,a){return s+num(a.value);},0);
  var recv=0,pay=0;(state.debts||[]).forEach(function(d){if(!d.settled&&rowCur(d)===curCode()){if(d.kind==="receivable")recv+=num(d.amount);else pay+=num(d.amount);}});
  var netWorth=accTot+assetTot+recv-pay;
@@ -7468,13 +7466,6 @@ window.addTx=function(){
  if(state.addType==="transfer"&&amt>0){
   var af=val("accFrom"),at=val("accTo"),curV=val("txCur")||curCode();
   if(af&&at&&af!==at){
-   var accs=ehLocal("eh_accounts",[]),changed=false;
-   accs.forEach(function(a){
-    if((a.currency||curCode())!==curV)return;
-    if(a.name===af||String(a.type||"").toLowerCase()===af.toLowerCase()){a.balance=num(a.balance)-amt;changed=true;}
-    if(a.name===at||String(a.type||"").toLowerCase()===at.toLowerCase()){a.balance=num(a.balance)+amt;changed=true;}
-   });
-   if(changed)ehLocalSave("eh_accounts",accs);
    ehAudit("transfer",af+" → "+at+" "+fmtCur(curV,amt));
   }
  }else if(amt>0&&!state.editTxId){
@@ -8494,9 +8485,9 @@ function ehRcFormulas(r){
   rateNums:r.hasIncome?(fmt(r.left)+" ÷ "+fmt(r.income)+" × 100 = "+r.rate+"%")
    :L("এই মাসে আয় নেই, তাই হার হিসাব করা যায় না (—)","No income this month, so the rate cannot be calculated (—)"),
   bal:L("ব্যালেন্স = সব সময়ের মোট আয় − মোট খরচ","Balance = all-time income − all-time expense"),
-  real:L("প্রকৃত ব্যালেন্স = ব্যালেন্স + পাওনা − দেনা − বাকি কিস্তি",
-        "Real balance = balance + receivable − payable − due instalments"),
-  realNums:fmt(r.balance)+" + "+fmt(r.recv)+" − "+fmt(r.pay)+" − "+fmt(r.dueInst)+" = "+fmt(r.realBalance)
+  real:L("প্রকৃত ব্যালেন্স = ব্যালেন্স + (পাওনা−দেনা কাটাকাটি করে নেট) − বাকি কিস্তি",
+        "Real balance = balance + (receivable−payable netted) − due instalments"),
+  realNums:fmt(r.balance)+" + ("+fmt(r.recv)+" − "+fmt(r.pay)+" = "+fmt(r.recv-r.pay)+") − "+fmt(r.dueInst)+" = "+fmt(r.realBalance)
  };
 }
 window.reportCardBodyHtml=function(){
@@ -8567,8 +8558,7 @@ window.reportCardPdfData=function(){
     ...(r.top?[{l:L("সবচেয়ে বেশি খরচ","Top spending"),sub:catName(r.top),r:fmt(r.topAmt),tone:"neg"}]:[])]},
    {heading:L("ব্যালেন্স বনাম প্রকৃত ব্যালেন্স","Balance vs real balance"),total:fmt(r.realBalance),empty:"",rows:[
     {l:L("ব্যালেন্স","Balance"),sub:f.bal,r:fmt(r.balance),tone:r.balance>=0?"pos":"neg"},
-    {l:L("পাওনা (যোগ)","Receivable (add)"),r:"+"+fmt(r.recv),tone:"pos"},
-    {l:L("দেনা (বাদ)","Payable (subtract)"),r:"−"+fmt(r.pay),tone:"neg"},
+    {l:L("পাওনা−দেনা কাটাকাটি করে নেট","Receivable−payable netted"),sub:L("পাওনা ","Receivable ")+fmt(r.recv)+" • "+L("দেনা ","Payable ")+fmt(r.pay),r:fmt(r.recv-r.pay),tone:(r.recv-r.pay)>=0?"pos":"neg"},
     {l:L("বাকি কিস্তি (বাদ)","Due instalments (subtract)"),r:"−"+fmt(r.dueInst),tone:"neg"},
     {l:f.real,sub:f.realNums,r:fmt(r.realBalance),tone:r.realBalance>=0?"pos":"neg",bold:true}]},
    {heading:L("খরচ কোন খাতে গেছে","Where the money went"),total:fmt(r.expense),
@@ -8580,6 +8570,153 @@ window.reportCardPdfData=function(){
  d.design="reportcard-premium";
  return d;
 };
+
+/* ---------- Cash vs Bank separate balances (OTA) ---------- */
+function cbToken(note){var m=/^\[([^\]]{1,60})\]/.exec(String(note||""));return m?m[1].trim():"";}
+function cbBalances(cur){
+ cur=cur||curCode();
+ var accs=ehLocal("eh_accounts",[]).filter(function(a){return (a.currency||curCode())===cur;});
+ var openAll=ehLocal("eh_cb_open",{}),open=(openAll&&openAll[cur])||{};
+ var gen={cash:num(open.cash),bank:num(open.bank),wallet:num(open.wallet)};
+ var genTx={cash:0,bank:0,wallet:0};
+ var named=accs.map(function(a){return {name:a.name,type:(a.type==="bank"||a.type==="wallet")?a.type:"cash",opening:num(a.balance),tx:0,balance:num(a.balance)};});
+ function bucket(tok){
+  tok=String(tok||"").trim();
+  for(var i=0;i<named.length;i++)if(named[i].name.toLowerCase()===tok.toLowerCase())return named[i];
+  var t=tok.toLowerCase();
+  if(t==="cash"||t==="নগদ")return "cash";
+  if(t==="wallet"||t==="ওয়ালেট")return "wallet";
+  return "bank"; /* Bank or a deleted/unknown account name */
+ }
+ function apply(tok,delta){
+  var b=bucket(tok);
+  if(typeof b==="string"){gen[b]+=delta;genTx[b]+=delta;}
+  else{b.tx+=delta;b.balance+=delta;}
+ }
+ (state.tx||[]).forEach(function(x){
+  if(txCur(x)!==cur)return;
+  var amt=num(x.amount),tok=cbToken(x.note);
+  if(x.category==="transfer"){
+   var parts=tok.split("→").map(function(v){return v.trim();});
+   if(parts.length===2){if(x.type==="expense")apply(parts[0],-amt);else apply(parts[1],amt);}
+   return;
+  }
+  if(!tok)tok="Cash"; /* old entries were recorded as cash by default */
+  apply(tok,x.type==="income"?amt:-amt);
+ });
+ var tot={cash:gen.cash,bank:gen.bank,wallet:gen.wallet};
+ named.forEach(function(a){tot[a.type]+=a.balance;});
+ return {cash:tot.cash,bank:tot.bank,wallet:tot.wallet,generic:gen,genericTx:genTx,accounts:named,
+  setup:!!(openAll&&openAll[cur])||named.length>0};
+}
+window.cbBalances=cbBalances;
+window.ehGoTransfer=function(){homeGoAdd("transfer");};
+window.ehCbSetupSave=function(){
+ var cur=curCode(),cb=cbBalances(cur);
+ var cashEl=el("cbCashNow"),bankEl=el("cbBankNow"),walEl=el("cbWalletNow");
+ var all=ehLocal("eh_cb_open",{});
+ all[cur]={
+  cash:(cashEl&&cashEl.value!==""?parseAmt(cashEl.value):cb.generic.cash)-cb.genericTx.cash,
+  bank:(bankEl&&bankEl.value!==""?parseAmt(bankEl.value):cb.generic.bank)-cb.genericTx.bank,
+  wallet:(walEl&&walEl.value!==""?parseAmt(walEl.value):cb.generic.wallet)-cb.genericTx.wallet
+ };
+ ehLocalSave("eh_cb_open",all);
+ showMsg(L("ক্যাশ আর ব্যাংকের ব্যালেন্স বসানো হয়েছে 🩵","Cash and bank balances set 🩵"),"ok");render();
+};
+function cbCardHtml(){
+ var cb=cbBalances(curCode()),hid=balHidden();
+ function v(n){return hid?"••••••":fmt(n);}
+ var bankLines=cb.accounts.filter(function(a){return a.type==="bank";})
+  .map(function(a){return '<div style="display:flex;justify-content:space-between;padding:3px 2px"><small>🏦 '+esc(a.name)+'</small><b>'+v(a.balance)+'</b></div>';}).join("");
+ var h='<div class="card"><div style="display:flex;justify-content:space-between;align-items:center">'
+  +'<h3 style="margin:0">💵 '+L("নগদ ও ব্যাংক","Cash & bank")+'</h3>'
+  +'<button class="small ghost" onclick="homeOpen(\'accounts\')">'+L("সেটআপ","Setup")+'</button></div>'
+  +'<div class="dashGrid" style="margin-top:10px">'
+  +'<div class="dashCard"><small>💵 '+L("হাতে নগদ (Cash)","Cash in hand")+'</small><b>'+v(cb.cash)+'</b></div>'
+  +'<div class="dashCard"><small>🏦 '+L("ব্যাংকে (Bank)","In bank")+'</small><b>'+v(cb.bank)+'</b></div>'
+  +(cb.wallet?'<div class="dashCard"><small>👛 '+L("ওয়ালেট","Wallet")+'</small><b>'+v(cb.wallet)+'</b></div>':"")
+  +'</div>'+bankLines
+  +'<button class="ghost" style="margin-top:10px" onclick="ehGoTransfer()">🔁 '+L("ক্যাশ ↔ ব্যাংক ট্রান্সফার","Cash ↔ bank transfer")+'</button>'
+  +(cb.setup?"":'<p class="muted" style="margin:8px 0 0">'+L("এখন হাতে কত আর ব্যাংকে কত আছে, সেটআপে একবার বসিয়ে নাও — তারপর আয়-খরচে ক্যাশ/ব্যাংক বাছলেই নিজে নিজে বদলাবে।","Set how much cash and bank money you have now once — then choosing cash/bank on income & expense updates it automatically.")+'</p>')
+  +'</div>';
+ return h;
+}
+var _viewHomeCb=window.viewHome;
+window.viewHome=function(){
+ var h=_viewHomeCb();
+ var i=h.indexOf('<div class="quickRow">');
+ if(i>=0)return h.slice(0,i)+cbCardHtml()+h.slice(i);
+ return h+cbCardHtml();
+};
+/* Accounts screen: derived balances + current-money setup */
+window.accountsBodyHtml=function(){
+ var cb=cbBalances(curCode()),list=ehLocal("eh_accounts",[]);
+ var h='<p class="muted">'+L("নগদ আর ব্যাংকের টাকা আলাদা আলাদা। আয়-খরচ যোগের সময় ক্যাশ না ব্যাংক বেছে নিলেই এখানে নিজে নিজে যোগ-বিয়োগ হবে।","Cash and bank money stay separate. Choosing cash or bank when adding income/expense updates these automatically.")+'</p>'
+  +'<div class="dashGrid">'
+  +'<div class="dashCard"><small>💵 '+L("হাতে নগদ","Cash in hand")+'</small><b>'+fmt(cb.cash)+'</b></div>'
+  +'<div class="dashCard"><small>🏦 '+L("ব্যাংকে","In bank")+'</small><b>'+fmt(cb.bank)+'</b></div>'
+  +(cb.wallet?'<div class="dashCard"><small>👛 '+L("ওয়ালেট","Wallet")+'</small><b>'+fmt(cb.wallet)+'</b></div>':"")
+  +'</div>'
+  +'<h3>✏️ '+L("এখন কত টাকা আছে বসাও","Set how much you have now")+' ('+curCode()+')</h3>'
+  +'<div class="row"><div><label>💵 '+L("হাতে নগদ","Cash in hand")+'</label><input id="cbCashNow" type="number" inputmode="decimal" value="'+esc(Math.round(cb.generic.cash*100)/100)+'"></div>'
+  +'<div><label>🏦 '+L("ব্যাংকে","In bank")+'</label><input id="cbBankNow" type="number" inputmode="decimal" value="'+esc(Math.round(cb.generic.bank*100)/100)+'"></div></div>'
+  +'<label>👛 '+L("ওয়ালেটে (থাকলে)","In wallet (if any)")+'</label><input id="cbWalletNow" type="number" inputmode="decimal" value="'+esc(Math.round(cb.generic.wallet*100)/100)+'">'
+  +'<button onclick="ehCbSetupSave()">'+L("ব্যালেন্স বসাও","Set balances")+'</button>'
+  +'<button class="ghost" onclick="ehGoTransfer()">🔁 '+L("ক্যাশ ↔ ব্যাংক ট্রান্সফার","Cash ↔ bank transfer")+'</button>';
+ if(cb.accounts.length){
+  h+='<h3>'+L("আমার অ্যাকাউন্টগুলো","My accounts")+'</h3>'+cb.accounts.map(function(a){
+   var idx=list.findIndex(function(x){return x.name===a.name&&(x.currency||curCode())===curCode();});
+   return '<div class="item"><span class="txIc t-blue">'+icon(a.type==="bank"?"wallet":a.type==="wallet"?"phone":"cash")+'</span><div class="txMid"><b>'+esc(a.name)+'</b><small>'+esc(a.type==="bank"?L("ব্যাংক","Bank"):a.type==="wallet"?L("ওয়ালেট","Wallet"):L("নগদ","Cash"))+'</small></div><b>'+fmt(a.balance)+'</b>'
+    +(idx>=0?'<button class="small ghost" onclick="delAccount('+idx+')">✕</button>':"")+'</div>'
+    +(idx>=0?'<div class="row"><input id="ehAccName'+idx+'" value="'+esc(a.name)+'"><input id="ehAccBal'+idx+'" inputmode="decimal" value="'+esc(Math.round(a.balance*100)/100)+'" aria-label="'+esc(L("এখনকার ব্যালেন্স","Current balance"))+'"><button class="small" onclick="ehAccEdit('+idx+')">'+L("সেভ","Save")+'</button></div>':"");
+  }).join("");
+ }
+ h+='<h3>'+L("নতুন ব্যাংক/ওয়ালেট অ্যাকাউন্ট যোগ করো","Add a bank/wallet account")+'</h3>'
+  +'<label>'+L("অ্যাকাউন্টের নাম","Account name")+'</label><input id="accName" placeholder="'+esc(L("যেমন: আল রাজহি ব্যাংক","e.g. Al Rajhi Bank"))+'">'
+  +'<div class="row"><div><label>'+L("ধরন","Type")+'</label><select id="accTypeNew"><option value="bank">'+L("ব্যাংক","Bank")+'</option><option value="wallet">'+L("ওয়ালেট","Wallet")+'</option><option value="cash">'+L("নগদ","Cash")+'</option></select></div>'
+  +'<div><label>'+L("এখনকার ব্যালেন্স","Current balance")+' ('+curCode()+')</label><input id="accBal" type="number" inputmode="decimal" placeholder="0"></div></div>'
+  +'<button onclick="ehCbAddAccount()">'+L("অ্যাকাউন্ট যোগ করো","Add account")+'</button>';
+ return h;
+};
+window.ehCbAddAccount=function(){
+ var name=(val("accName")||"").trim().replace(/[\[\]→]/g,"");
+ if(!name){showMsg(L("অ্যাকাউন্টের নাম দাও।","Enter account name."));return;}
+ var list=ehLocal("eh_accounts",[]);
+ if(list.some(function(a){return a.name.toLowerCase()===name.toLowerCase();})){showMsg(L("এই নামের অ্যাকাউন্ট আগেই আছে।","An account with this name already exists."));return;}
+ list.push({name:name,type:val("accTypeNew")||"bank",balance:parseAmt(val("accBal")),currency:curCode()});
+ ehLocalSave("eh_accounts",list);showMsg(L("অ্যাকাউন্ট যোগ হয়েছে 🩵","Account added 🩵"),"ok");render();
+};
+/* Editing a named account: typed amount = money in it NOW */
+window.ehAccEdit=function(i){
+ var list=ehLocal("eh_accounts",[]);if(!list[i])return;
+ var cb=cbBalances(list[i].currency||curCode());
+ var mine=cb.accounts.filter(function(a){return a.name===list[i].name;})[0];
+ var txSum=mine?mine.tx:0;
+ list[i].name=(val("ehAccName"+i)||list[i].name).replace(/[\[\]→]/g,"");
+ list[i].balance=parseAmt(val("ehAccBal"+i))-txSum;
+ ehLocalSave("eh_accounts",list);showMsg(L("অ্যাকাউন্ট আপডেট হয়েছে 🩵","Account updated 🩵"),"ok");render();
+};
+/* Add form: cash/bank choice everywhere (income, expense, transfer) */
+function cbSourceOptions(sel){
+ var accs=ehLocal("eh_accounts",[]).filter(function(a){return (a.currency||curCode())===curCode();});
+ var opts=[["Cash","💵 "+L("নগদ (Cash)","Cash")],["Bank","🏦 "+L("ব্যাংক (Bank)","Bank")],["Wallet","👛 "+L("ওয়ালেট (Wallet)","Wallet")]];
+ accs.forEach(function(a){opts.push([a.name,(a.type==="bank"?"🏦 ":a.type==="wallet"?"👛 ":"💵 ")+a.name]);});
+ return opts.map(function(o){return '<option value="'+esc(o[0])+'"'+(o[0]===sel?" selected":"")+">"+esc(o[1])+"</option>";}).join("");
+}
+var _viewAddCb=window.viewAdd;
+window.viewAdd=function(){
+ var h=_viewAddCb();
+ var last="Cash";try{last=localStorage.getItem(userKey("eh_cb_last"))||"Cash";}catch(e){}
+ var src='<label>'+(state.addType==="income"?L("টাকা কোথায় এলো? ক্যাশ না ব্যাংক","Where did the money go? Cash or bank")
+   :state.addType==="transfer"?L("ট্রান্সফার","Transfer")
+   :L("টাকা কোথা থেকে গেল? ক্যাশ না ব্যাংক","Where did the money come from? Cash or bank"))
+  +'</label><select id="accType" onchange="try{localStorage.setItem(userKey(\'eh_cb_last\'),this.value)}catch(e){}">'+cbSourceOptions(last)+"</select>";
+ h=h.replace(/<label>[^<]*<\/label><select id="accType">[\s\S]*?<\/select>/,src);
+ h=h.replace(/<select id="accFrom">[\s\S]*?<\/select>/,'<select id="accFrom">'+cbSourceOptions("Cash")+"</select>");
+ h=h.replace(/<select id="accTo">[\s\S]*?<\/select>/,'<select id="accTo">'+cbSourceOptions("Bank")+"</select>");
+ return h;
+};
+
 try{render();}catch(e){}
 })();
 
