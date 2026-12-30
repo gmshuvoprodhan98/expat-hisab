@@ -8488,7 +8488,7 @@ function ehRcFormulas(r){
   rate:L("সঞ্চয়ের হার = প্রকৃত সঞ্চয় ÷ মাসের আয় × 100","Savings rate = real savings ÷ monthly income × 100"),
   rateNums:r.hasIncome?(fmt(r.left)+" ÷ "+fmt(r.income)+" × 100 = "+r.rate+"%")
    :L("এই মাসে আয় নেই, তাই হার হিসাব করা যায় না (—)","No income this month, so the rate cannot be calculated (—)"),
-  bal:L("ব্যালেন্স = সব সময়ের মোট আয় − মোট খরচ","Balance = all-time income − all-time expense"),
+  bal:L("ব্যালেন্স = হাতে নগদ + ব্যাংক + ওয়ালেট (সেটআপ করা থাকলে); না থাকলে সব সময়ের মোট আয় − মোট খরচ","Balance = cash + bank + wallet (once set up); otherwise all-time income − all-time expense"),
   real:L("প্রকৃত ব্যালেন্স = ব্যালেন্স + (পাওনা−দেনা কাটাকাটি করে নেট) − বাকি কিস্তি",
         "Real balance = balance + (receivable−payable netted) − due instalments"),
   realNums:fmt(r.balance)+" + ("+fmt(r.recv)+" − "+fmt(r.pay)+" = "+fmt(r.recv-r.pay)+") − "+fmt(r.dueInst)+" = "+fmt(r.realBalance)
@@ -8612,10 +8612,29 @@ function cbBalances(cur){
  });
  var tot={cash:gen.cash,bank:gen.bank,wallet:gen.wallet};
  named.forEach(function(a){tot[a.type]+=a.balance;});
- return {cash:tot.cash,bank:tot.bank,wallet:tot.wallet,generic:gen,genericTx:genTx,accounts:named,
+ return {cash:tot.cash,bank:tot.bank,wallet:tot.wallet,total:tot.cash+tot.bank+tot.wallet,
+  generic:gen,genericTx:genTx,accounts:named,
+  explicitSetup:!!(openAll&&openAll[cur]),
   setup:!!(openAll&&openAll[cur])||named.length>0};
 }
 window.cbBalances=cbBalances;
+/* Reconcile: once cash/bank balances are set up, the main balance IS the
+   money actually held (cash+bank+wallet), so home hero, dashboard and
+   cash/bank figures always match. Monthly income/expense unchanged. */
+var _totalsCb=window.totals;
+window.totals=function(){
+ var tt=_totalsCb();
+ try{
+  var cb=cbBalances(curCode());
+  if(cb.setup){
+   tt.ledgerBalance=tt.balance;
+   tt.balance=Math.round(cb.total*100)/100;
+   tt.cashBankTotal=tt.balance;
+   tt.reconcileDiff=Math.round((tt.balance-tt.ledgerBalance)*100)/100;
+  }
+ }catch(e){}
+ return tt;
+};
 window.ehGoTransfer=function(){homeGoAdd("transfer");};
 window.ehCbSetupSave=function(){
  var cur=curCode(),cb=cbBalances(cur);
@@ -8629,31 +8648,51 @@ window.ehCbSetupSave=function(){
  ehLocalSave("eh_cb_open",all);
  showMsg(L("ক্যাশ আর ব্যাংকের ব্যালেন্স বসানো হয়েছে 🩵","Cash and bank balances set 🩵"),"ok");render();
 };
-function cbCardHtml(){
+function cbHeroHtml(){
  var cb=cbBalances(curCode()),hid=balHidden();
  function v(n){return hid?"••••••":fmt(n);}
- var bankLines=cb.accounts.filter(function(a){return a.type==="bank";})
-  .map(function(a){return '<div style="display:flex;justify-content:space-between;padding:3px 2px"><small>🏦 '+esc(a.name)+'</small><b>'+v(a.balance)+'</b></div>';}).join("");
- var h='<div class="card"><div style="display:flex;justify-content:space-between;align-items:center">'
-  +'<h3 style="margin:0">💵 '+L("নগদ ও ব্যাংক","Cash & bank")+'</h3>'
-  +'<button class="small ghost" onclick="homeOpen(\'accounts\')">'+L("সেটআপ","Setup")+'</button></div>'
-  +'<div class="dashGrid" style="margin-top:10px">'
-  +'<div class="dashCard"><small>💵 '+L("হাতে নগদ (Cash)","Cash in hand")+'</small><b>'+v(cb.cash)+'</b></div>'
-  +'<div class="dashCard"><small>🏦 '+L("ব্যাংকে (Bank)","In bank")+'</small><b>'+v(cb.bank)+'</b></div>'
-  +(cb.wallet?'<div class="dashCard"><small>👛 '+L("ওয়ালেট","Wallet")+'</small><b>'+v(cb.wallet)+'</b></div>':"")
-  +'</div>'+bankLines
-  +'<button class="ghost" style="margin-top:10px" onclick="ehGoTransfer()">🔁 '+L("ক্যাশ ↔ ব্যাংক ট্রান্সফার","Cash ↔ bank transfer")+'</button>'
-  +(cb.setup?"":'<p class="muted" style="margin:8px 0 0">'+L("এখন হাতে কত আর ব্যাংকে কত আছে, সেটআপে একবার বসিয়ে নাও — তারপর আয়-খরচে ক্যাশ/ব্যাংক বাছলেই নিজে নিজে বদলাবে।","Set how much cash and bank money you have now once — then choosing cash/bank on income & expense updates it automatically.")+'</p>')
+ var tt=totals();
+ var recv=0,pay=0,dueInst=0;
+ (state.debts||[]).forEach(function(d){if(!d.settled&&rowCur(d)===curCode()){
+  if(d.kind==="receivable")recv+=num(d.amount);else pay+=num(d.amount);}});
+ (state.inst||[]).forEach(function(i){if(!i.paid&&rowCur(i)===curCode())dueInst+=num(i.amount);});
+ var net=Math.round((cb.total+recv-pay-dueInst)*100)/100;
+ function row(label,amt,bold,color){
+  return '<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 2px'
+   +(bold?';border-top:1px solid rgba(255,255,255,.35);margin-top:6px;padding-top:9px':'')
+   +'"><span style="font-size:'+(bold?'15':'14')+'px;opacity:.94">'+esc(label)+'</span>'
+   +'<b style="font-size:'+(bold?'19':'16')+'px'+(color?';color:'+color:'')+'">'+v(amt)+'</b></div>';
+ }
+ var bankLines=cb.accounts.filter(function(x){return x.type==="bank";})
+  .map(function(x){return '<div style="display:flex;justify-content:space-between;padding:1px 2px 1px 22px;font-size:13px;opacity:.88"><span>🏦 '+esc(x.name)+'</span><span>'+v(x.balance)+'</span></div>';}).join("");
+ var diff=(tt.reconcileDiff&&Math.abs(tt.reconcileDiff)>=0.01)
+  ?'<div style="font-size:12px;opacity:.85;margin-top:6px">'+esc(L("খাতার আয়−খরচ ছিল ","Ledger income−expense was ")+(hid?"••••••":fmt(tt.ledgerBalance))+L(" — পার্থক্য "," — difference ")+(hid?"••••••":fmt(tt.reconcileDiff))+L(" মেইন ব্যালেন্সে মেলানো হয়েছে"," reconciled into the main balance"))+'</div>':"";
+ return '<div style="margin-top:12px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:12px">'
+  +row("💰 "+L("মোট ব্যালেন্স","Total balance"),cb.total,false,"#ffd970")
+  +row("🏦 "+L("ব্যাংকে (Bank)","In bank"),cb.bank)
+  +bankLines
+  +row("💵 "+L("হাতে নগদ (Cash)","Cash in hand"),cb.cash)
+  +(cb.wallet?row("👛 "+L("ওয়ালেট","Wallet"),cb.wallet):"")
+  +row("🤝 "+L("পাওনা (আমি পাবো)","Receivable (I will get)"),recv)
+  +row("🧾 "+L("দেনা (আমার থেকে পাবে)","Payable (I owe)"),-pay)
+  +(dueInst>0?row("💳 "+L("বাকি কিস্তি","Due instalments"),-dueInst):"")
+  +row("✅ "+L("সব কাটাকাটি করে বাকি","Net remaining after all"),net,true,net>=0?"#ffd970":"#ffb4a2")
+  +'<div style="font-size:12px;opacity:.82;margin-top:2px">'+esc(L("মোট + পাওনা − দেনা"+(dueInst>0?" − বাকি কিস্তি":""),"Total + receivable − payable"+(dueInst>0?" − due instalments":"")))+'</div>'
+  +diff
+  +'<div style="display:flex;gap:8px;margin-top:10px">'
+  +'<button class="btnGlass" style="flex:1;padding:8px" onclick="ehGoTransfer()">🔁 '+esc(L("ক্যাশ ↔ ব্যাংক","Cash ↔ bank"))+'</button>'
+  +'<button class="btnGlass" style="flex:1;padding:8px" onclick="homeOpen(\'accounts\')">'+esc(L("সেটআপ","Setup"))+'</button></div>'
+  +(cb.setup?"":'<p style="font-size:12px;opacity:.85;margin:8px 0 0">'+esc(L("এখন হাতে কত আর ব্যাংকে কত আছে, সেটআপে একবার বসিয়ে নাও — তারপর আয়-খরচে ক্যাশ/ব্যাংক বাছলেই নিজে নিজে বদলাবে।","Set how much cash and bank money you have now once — then choosing cash/bank on income & expense updates it automatically."))+'</p>')
   +'</div>';
- return h;
 }
 var _viewHomeCb=window.viewHome;
 window.viewHome=function(){
- var h=_viewHomeCb(),card="";
- try{card=cbCardHtml();}catch(e){card="";}
- var i=h.indexOf('<div class="quickRow">');
- if(i>=0)return h.slice(0,i)+card+h.slice(i);
- return h+card;
+ var h=_viewHomeCb(),hero="";
+ try{hero=cbHeroHtml();}catch(e){hero="";}
+ if(!hero)return h;
+ var i=h.indexOf('<div class="heroBtns">');
+ if(i>=0)return h.slice(0,i)+hero+h.slice(i);
+ return h;
 };
 /* Accounts screen: derived balances + current-money setup */
 window.accountsBodyHtml=function(){
@@ -8664,6 +8703,7 @@ window.accountsBodyHtml=function(){
   +'<div class="dashCard"><small>🏦 '+L("ব্যাংকে","In bank")+'</small><b>'+fmt(cb.bank)+'</b></div>'
   +(cb.wallet?'<div class="dashCard"><small>👛 '+L("ওয়ালেট","Wallet")+'</small><b>'+fmt(cb.wallet)+'</b></div>':"")
   +'</div>'
+  +'<p><b>'+L("নগদ + ব্যাংক","Cash + bank")+(cb.wallet?" + "+L("ওয়ালেট","wallet"):"")+" = "+fmt(cb.total)+"</b> • "+L("এটাই মেইন ব্যালেন্স","This is the main balance")+'</p>'
   +'<h3>✏️ '+L("এখন কত টাকা আছে বসাও","Set how much you have now")+' ('+curCode()+')</h3>'
   +'<div class="row"><div><label>💵 '+L("হাতে নগদ","Cash in hand")+'</label><input id="cbCashNow" type="number" inputmode="decimal" value="'+esc(Math.round(cb.generic.cash*100)/100)+'"></div>'
   +'<div><label>🏦 '+L("ব্যাংকে","In bank")+'</label><input id="cbBankNow" type="number" inputmode="decimal" value="'+esc(Math.round(cb.generic.bank*100)/100)+'"></div></div>'
