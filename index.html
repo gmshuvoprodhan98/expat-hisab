@@ -3025,12 +3025,14 @@ function aiSummary(){
   if(x.type==="expense"&&String(x.date).slice(0,7)===m)byCat[x.category]=(byCat[x.category]||0)+a;
   if(x.type==="expense"&&String(x.date)>=weekFrom&&String(x.date)<=today())week+=a;});
  var top=Object.keys(byCat).sort(function(a,b){return byCat[b]-byCat[a];})[0];
- var due=state.inst.filter(function(i){return !i.paid;});
+ var dueAll=state.inst.filter(function(i){return !i.paid;});
+ var due=dueAll.filter(function(i){return rowCur(i)===curCode();});
  var dueAmt=due.reduce(function(s2,i){return s2+(Number(i.amount)||0);},0);
+ var dueByCur={};dueAll.forEach(function(i){var c=rowCur(i);dueByCur[c]=(dueByCur[c]||0)+(Number(i.amount)||0);});
  var open=state.debts.filter(function(d){return !d.settled;});
  var recv=0,pay=0;open.forEach(function(d){if(rowCur(d)!==curCode())return;
   if(d.kind==="receivable")recv+=Number(d.amount)||0;else pay+=Number(d.amount)||0;});
- return {tt:tt,byCat:byCat,top:top,topAmt:top?byCat[top]:0,week:week,due:due,dueAmt:dueAmt,recv:recv,pay:pay,
+ return {tt:tt,byCat:byCat,top:top,topAmt:top?byCat[top]:0,week:week,due:due,dueAll:dueAll,dueAmt:dueAmt,dueByCur:dueByCur,recv:recv,pay:pay,
   saveRate:tt.mi>0?Math.round((tt.mi-tt.me)/tt.mi*100):null};
 }
 function aiInsights(){
@@ -3042,26 +3044,65 @@ function aiInsights(){
   :L("এই মাসে খরচ আয়ের চেয়ে বেশি হয়ে গেছে। বড় খরচগুলো আগে দেখো।","This month spending is above income. Look at the biggest expenses first."));
  if(a.top)out.push(L("সবচেয়ে বেশি খরচ: "+catName(a.top)+" — "+fmt(a.topAmt)+"। এখানে ১০% কমালেই মাসে প্রায় "+fmt(a.topAmt*0.1)+" বাঁচবে।","Biggest spending: "+catName(a.top)+" — "+fmt(a.topAmt)+". Cutting 10% here saves about "+fmt(a.topAmt*0.1)+" a month."));
  if(a.week>0)out.push(L("শেষ ৭ দিনে খরচ "+fmt(a.week)+"। এই গতিতে মাসে প্রায় "+fmt(a.week/7*30)+" খরচ হবে।","Last 7 days: "+fmt(a.week)+". At this pace, about "+fmt(a.week/7*30)+" a month."));
- if(a.due.length)out.push(L(a.due.length+"টি কিস্তি বাকি, মোট "+fmt(a.dueAmt)+"। তারিখের আগে টাকা আলাদা করে রাখো।",a.due.length+" instalment(s) due, total "+fmt(a.dueAmt)+". Set the money aside before the due date."));
+ if(a.dueAll.length)out.push(L(a.dueAll.length+"টি কিস্তি বাকি, মোট "+aiCurTotals(a.dueByCur)+"। তারিখের আগে টাকা আলাদা করে রাখো।",a.dueAll.length+" instalment(s) due, total "+aiCurTotals(a.dueByCur)+". Set the money aside before the due date."));
  if(a.pay>0)out.push(L("তোমার থেকে পাবে "+fmt(a.pay)+" — পরিশোধের পরিকল্পনা করে রাখো।","You owe "+fmt(a.pay)+" — keep a repayment plan."));
  if(a.recv>0)out.push(L("তুমি পাবে "+fmt(a.recv)+" — মনে করিয়ে দিলে টাকাটা ফিরে আসতে পারে।","You are owed "+fmt(a.recv)+" — a reminder may bring it back."));
  (state.budgets||[]).forEach(function(b){var spent=a.byCat[b.category]||0,lim=Number(b.monthly_limit)||0;
   if(lim>0&&spent>=lim*0.8)out.push(L(catName(b.category)+" বাজেটের "+Math.round(spent/lim*100)+"% খরচ হয়ে গেছে ("+fmt(spent)+" / "+fmt(lim)+")।",catName(b.category)+" budget is "+Math.round(spent/lim*100)+"% used ("+fmt(spent)+" / "+fmt(lim)+")."));});
  return out.slice(0,5);
 }
+function aiCurTotals(map){
+ return Object.keys(map||{}).sort().map(function(c){
+  try{return fmtCur(map[c],c);}catch(e){return c+" "+(Number(map[c])||0).toFixed(2);}
+ }).join(" + ")||fmt(0);
+}
 function aiLocalAnswer(q){
  var m=String(q||"").toLowerCase(),a=aiSummary();
- /* specific transaction lookup: category / note / amount / date words */
+ /* Financial Health Score: exact branch, real score + breakdown */
+ if(/আর্থিক স্বাস্থ্য|স্বাস্থ্য স্কোর|health score|financial health/.test(m)){
+  var h=financialHealthScore();
+  var lbl=h.score>=80?L("চমৎকার","Excellent"):h.score>=60?L("ভালো","Good"):h.score>=40?L("চলছে","Okay"):L("খেয়াল করো","Watch out");
+  return L("তোমার আর্থিক স্বাস্থ্য স্কোর "+h.score+"/১০০ — "+lbl+"।\n","Your Financial Health Score is "+h.score+"/100 — "+lbl+".\n")
+   +h.parts.map(function(x){return "• "+x.label+": "+Math.round(x.pts)+"/"+x.max;}).join("\n")
+   +L("\nসঞ্চয়ের হার "+h.rate+"%। স্কোর বাড়াতে সঞ্চয় বাড়াও, বাজেটের ভিতরে থাকো, দেনা-কিস্তি কমাও।",
+        "\nSavings rate "+h.rate+"%. To raise the score: save more, stay within budget, reduce debt and instalments.");
+ }
+ /* Category spending: this month (or last month), all matching rows,
+    totals separated by currency — never SAR+BDT together. */
+ var catMap=[["food",/বাজার|খাবার|grocer|food/],["rent",/ভাড়া|বাসা ভাড়া|rent/],
+  ["transport",/যাতায়াত|পরিবহন|transport/],["mobile",/মোবাইল|রিচার্জ|mobile|recharge/],
+  ["shopping",/কেনাকাটা|শপিং|shopping/],["family",/পরিবার|family/],
+  ["eating_out",/বাহিরে খাবার|রেস্টুরেন্ট|eating out|restaurant/],
+  ["remittance",/দেশে পাঠা|বাড়িতে পাঠা|remittance|sent home/]];
+ var catHit=null;catMap.forEach(function(c){if(!catHit&&c[1].test(m))catHit=c[0];});
+ if(catHit&&/(কত|খরচ|how much|spent|spend)/.test(m)){
+  var now=new Date(),ym;
+  if(/গত মাস|last month/.test(m)){var pm=new Date(now.getFullYear(),now.getMonth()-1,1);
+   ym=pm.getFullYear()+"-"+String(pm.getMonth()+1).padStart(2,"0");}
+  else ym=today().slice(0,7);
+  var rows=(state.tx||[]).filter(function(x){return x.type==="expense"&&x.category===catHit&&String(x.date).slice(0,7)===ym;});
+  var byCur={};rows.forEach(function(x){var c=txCur(x);byCur[c]=(byCur[c]||0)+(Number(x.amount)||0);});
+  var when=/গত মাস|last month/.test(m)?L("গত মাসে ","Last month "):L("এই মাসে ","This month ");
+  if(!rows.length)return when+catName(catHit)+L(" খাতে কোনো খরচ যোগ হয়নি।"," has no recorded spending.");
+  return when+catName(catHit)+L(" খাতে মোট খরচ "+aiCurTotals(byCur)+" ("+rows.length+"টি হিসাব)।",
+   " spending totals "+aiCurTotals(byCur)+" ("+rows.length+" entries).")
+   +"\n"+rows.slice().sort(function(x,y){return String(y.date).localeCompare(String(x.date));}).slice(0,5)
+     .map(function(x){return "• "+x.date+" — "+(x.note?x.note+" : ":"")+fmtTx(x);}).join("\n");
+ }
+ /* specific transaction lookup: note/date/amount words, currency-safe totals */
  var hits=(state.tx||[]).filter(function(x){
    var hay=(catName(x.category)+" "+(x.note||"")+" "+x.date+" "+x.amount+" "+x.category).toLowerCase();
    return m.split(/\s+/).filter(function(w){return w.length>=3;}).some(function(w){return hay.indexOf(w)>-1;});
- }).slice(0,5);
- if(hits.length&&/(কত|কবে|খরচ|আয়|বেতন|বাজার|ভাড়া|when|how much|spent|salary|rent|grocer)/.test(m)){
-   var tot=hits.reduce(function(s2,x){return s2+(x.type==="expense"?-(Number(x.amount)||0):(Number(x.amount)||0));},0);
-   return L("তোমার হিসাব থেকে পেলাম:\n","From your records:\n")+hits.map(function(x){return "• "+x.date+" — "+catName(x.category)+(x.note?" ("+x.note+")":"")+" : "+(x.type==="expense"?"−":"+")+fmtTx(x);}).join("\n")+L("\nমোট: ","\nNet: ")+fmt(tot);
+ });
+ if(hits.length&&/(কত|কবে|খরচ|আয়|বেতন|when|how much|spent|salary)/.test(m)){
+   var byCur2={};hits.forEach(function(x){var c=txCur(x);
+    byCur2[c]=(byCur2[c]||0)+(x.type==="expense"?-(Number(x.amount)||0):(Number(x.amount)||0));});
+   return L("তোমার হিসাব থেকে পেলাম:\n","From your records:\n")
+    +hits.slice(0,5).map(function(x){return "• "+x.date+" — "+catName(x.category)+(x.note?" ("+x.note+")":"")+" : "+(x.type==="expense"?"−":"+")+fmtTx(x);}).join("\n")
+    +L("\nমোট ("+hits.length+"টি): ","\nNet ("+hits.length+" entries): ")+aiCurTotals(byCur2);
  }
  if(/সঞ্চয়|save|saving|জমা/.test(m))return L("সঞ্চয় বাড়াতে: বেতন এলেই আগে একটা নির্দিষ্ট অংশ সঞ্চয়ের লক্ষ্যে রাখো, তারপর খরচ করো। "+(a.top?"তোমার সবচেয়ে বড় খরচ "+catName(a.top)+" ("+fmt(a.topAmt)+") — এখানে কমালেই সবচেয়ে বেশি বাঁচবে।":""),"To save more: set aside a fixed part as soon as salary arrives, then spend. "+(a.top?"Your biggest spending is "+catName(a.top)+" ("+fmt(a.topAmt)+") — cutting there saves the most.":""));
- if(/কিস্তি|instalment|installment|tabby|tamara/.test(m))return a.due.length?L("তোমার "+a.due.length+"টি কিস্তি বাকি, মোট "+fmt(a.dueAmt)+"। সবচেয়ে কাছের তারিখ: "+a.due.slice().sort(function(x,y){return String(x.due_date).localeCompare(String(y.due_date));})[0].due_date+"। নতুন কিস্তি নেওয়ার আগে এগুলো শেষ করো।","You have "+a.due.length+" instalment(s) due, total "+fmt(a.dueAmt)+". Clear these before taking new ones."):L("এখন কোনো কিস্তি বাকি নেই — ভালো। নতুন কিস্তির আগে মাসের বাজেট দেখে নিও।","No instalments due right now — good. Check your monthly budget before a new one.");
+ if(/কিস্তি|instalment|installment|tabby|tamara/.test(m))return a.dueAll.length?L("তোমার "+a.dueAll.length+"টি কিস্তি বাকি, মোট "+aiCurTotals(a.dueByCur)+"। সবচেয়ে কাছের তারিখ: "+a.dueAll.slice().sort(function(x,y){return String(x.due_date).localeCompare(String(y.due_date));})[0].due_date+"। নতুন কিস্তি নেওয়ার আগে এগুলো শেষ করো।","You have "+a.dueAll.length+" instalment(s) due, total "+aiCurTotals(a.dueByCur)+". Clear these before taking new ones."):L("এখন কোনো কিস্তি বাকি নেই — ভালো। নতুন কিস্তির আগে মাসের বাজেট দেখে নিও।","No instalments due right now — good. Check your monthly budget before a new one.");
  if(/খরচ|expense|spend|কমাবো|কমানো/.test(m))return a.top?L("খরচ কমাতে আগে "+catName(a.top)+" দেখো — এই মাসে "+fmt(a.topAmt)+"। ছোট ছোট খরচ যোগ হলেই বড় হয়; প্রতিদিনের খরচ লিখে রাখলে নিজেই বুঝবে কোথায় কমানো যায়।","Start with "+catName(a.top)+" — "+fmt(a.topAmt)+" this month. Small spends add up; recording daily makes cuts obvious."):L("আগে কয়েকদিনের খরচ যোগ করো, তাহলে কোন খাতে বেশি যাচ্ছে দেখে বলতে পারবো।","Add a few days of expenses first, then I can point to where money goes.");
  if(/বাজেট|budget/.test(m))return L("মাসিক বাজেট 'সব সেবা' পেজে বসাতে পারো — খাত অনুযায়ী সীমা দিলে ৮০% পেরোলেই অ্যাপ সতর্ক করবে।","Set a monthly budget on the All Services page — the app warns at 80% of each category limit.");
  if(/পাঠাবো|remit|দেশে|বাড়িতে/.test(m))return L("দেশে টাকা পাঠানোর আগে কিস্তি আর মাসের বাকি খরচ আলাদা করে রাখো, তারপর বাকিটা পাঠাও। 'বাড়িতে টাকা পাঠানো'তে লাইভ রেট দেখতে পারবে।","Before sending money home, set aside instalments and remaining monthly costs, then send the rest. Live rates are in Send money home.");
@@ -3071,30 +3112,31 @@ function aiLocalAnswer(q){
    but data is partitioned by AI_MARK, each has its own cutoff/new-start
    and end state — neither thread ever shows in the other. */
 function aiMetaKey(){var sess=getSess();return "eh_ai_user_"+(sess&&sess.user?sess.user.id:"anon");}
-function aiMeta(){try{return JSON.parse(localStorage.getItem(aiMetaKey())||"null")||{};}catch(e){return {};}}
-function aiVisibleRows(){
- var meta=aiMeta(),cutoffIds={};
- (meta.cutoffIds||[]).forEach(function(id){cutoffIds[String(id)]=true;});
- var cutoffMs=meta.cutoffMs||0;
- var rows=(state.support||[]).slice().sort(function(a,b){return String(a.created_at||"").localeCompare(String(b.created_at||""));});
- var out=[],inAi=false;
- rows.forEach(function(m){
-  if(cutoffMs&&chatTs(m)&&chatTs(m)<=cutoffMs&&String(m.id||"").indexOf("local-")!==0){if(m.sender==="user")inAi=String(m.message||"").indexOf(AI_MARK)===0;return;}
-  if(m.sender==="user"){inAi=String(m.message||"").indexOf(AI_MARK)===0;
-   if(inAi&&String(m.message).slice(AI_MARK.length).indexOf(AI_END)===0){out=[];inAi=false;return;}
-   if(inAi&&!(m.id&&cutoffIds[String(m.id)]))
-    out.push({id:m.id,sender:"user",created_at:m.created_at,message:String(m.message).slice(AI_MARK.length).split("\n[")[0]});}
-  else if(inAi&&m.message===CHAT_END){out=[];inAi=false;}
-  else if(inAi&&m.message!==CHAT_END&&!(m.id&&cutoffIds[String(m.id)]))out.push(m);
- });
- return out;
+function aiThreadKey(){var sess=getSess();return "eh_ai_thread_"+(sess&&sess.user?sess.user.id:"anon");}
+function aiThread(){try{var r=JSON.parse(localStorage.getItem(aiThreadKey())||"[]");return Array.isArray(r)?r:[];}catch(e){return [];}}
+function setAiThread(rows){try{localStorage.setItem(aiThreadKey(),JSON.stringify((rows||[]).slice(-100)));return true;}catch(e){return false;}}
+/* AI Suggestions is fully separate from Live Chat: its thread lives only
+   in this device's local storage (per account), never in support_messages,
+   so no second Shuvo reply, no wrong-thread replies, and ending it really
+   deletes it. Legacy AI rows from before this change are hidden from both
+   threads and cleaned up best-effort below. */
+function aiVisibleRows(){return aiThread();}
+function aiLegacyIds(){
+ return (state.support||[]).filter(function(m){
+  return m.sender==="user"&&String(m.message||"").indexOf(AI_MARK)===0&&m.id&&String(m.id).indexOf("local-")!==0;
+ }).map(function(m){return String(m.id);});
 }
-function newAiChat(){clearChatThread("ai");}
-function copyAiSuggestions(){
- var lines=aiInsights().concat(aiVisibleRows().map(function(m){
-  return (m.sender==="user"?L("তুমি: ","You: "):"AI: ")+m.message;}));
- shareText("Expat Hisab AI Suggestions",lines.join("\n"));
+function aiCleanupLegacy(){
+ var ids=aiLegacyIds();if(!ids.length)return;
+ for(var i=0;i<ids.length;i+=50){
+  var chunk=ids.slice(i,i+50);
+  api("/rest/v1/support_messages?id=in.("+chunk.map(encodeURIComponent).join(",")+")",
+   {method:"DELETE",headers:{"Prefer":"return=minimal"}})
+  .then(function(){state.support=state.support.filter(function(m){return chunk.indexOf(String(m.id))<0;});})
+  .catch(function(){/* stays hidden; retried next time AI opens */});
+ }
 }
+function newAiChat(){state.aiEnded=false;refreshAiBox();render();}
 function chatTime(m){
  var t=Date.parse((m&&m.created_at)||"");if(isNaN(t))return "";
  var d=new Date(t),hh=d.getHours(),mm=String(d.getMinutes()).padStart(2,"0");
@@ -3102,44 +3144,37 @@ function chatTime(m){
  return '<span class="bubbleTime">'+hh+":"+mm+" "+ap+"</span>";
 }
 function aiChatHtml(){
- var rows=aiVisibleRows(),local=state.aiLocal||[];
- var h='<div class="bubble support">'+esc(L("আসসালামু আলাইকুম 🩵 আমি Expat Hisab AI Suggestions। তোমার হিসাব দেখে সাজেশন দিই — জিজ্ঞেস করো, Shuvo নিজেও দেখে উত্তর দেবেন।","Hello 🩵 I am Expat Hisab AI Suggestions. I suggest from your own data — ask anything, and Shuvo will also reply personally."))+'</div>';
+ var rows=aiVisibleRows();
+ var h='<div class="bubble support">'+esc(L("আসসালামু আলাইকুম 🩵 আমি Expat Hisab AI Suggestions। তোমার হিসাব দেখে সাথে সাথে সাজেশন দিই।","Hello 🩵 I am Expat Hisab AI Suggestions. I answer instantly from your own records."))+'</div>';
  h+='<div class="aiInsights">'+aiInsights().map(function(x){return '<div class="aiInsight">'+icon("sparkles")+'<span>'+esc(x)+'</span></div>';}).join("")+'</div>';
  rows.forEach(function(m){h+='<div class="bubble '+(m.sender==="user"?"user":"support")+'">'+esc(m.message)+chatTime(m)+'</div>';});
- local.forEach(function(x){h+='<div class="bubble support">'+esc(x)+'</div>';});
+ if(state.aiEnded)h+='<div class="bubble support">'+esc(CHAT_THANKS)+'</div><div class="chatDivider">'+esc(L("কথা শেষ","Conversation ended"))+'</div>';
  return h;
 }
 function refreshAiBox(){var b=document.getElementById("aiChatBox");if(!b)return;b.innerHTML=aiChatHtml();b.scrollTop=b.scrollHeight;}
 var aiSending=false;
 function sendAi(preset){
- if(aiSending&&Date.now()-(window._aiSendingAt||0)<25000)return;
+ if(state.aiEnded)return;
  var el=document.getElementById("aiInput");
  var text=String(preset||(el?el.value:"")).trim().slice(0,1000);if(!text)return;
  if(el)el.value="";clearFormDraft(["aiInput"]);
- state.aiLocal=state.aiLocal||[];
- state.aiLocal.push(aiLocalAnswer(text));
+ var rows=aiThread(),now=new Date().toISOString();
+ rows.push({sender:"user",message:text,created_at:now});
+ rows.push({sender:"support",message:aiLocalAnswer(text),created_at:now});
+ if(!setAiThread(rows))showMsg(L("সাজেশনটা এই ফোনে রাখা যায়নি — জায়গা খালি করে আবার চেষ্টা করো।","Could not save this on the phone — free some space and try again."),"err");
  refreshAiBox();
- aiSending=true;window._aiSendingAt=Date.now();
- var a=aiSummary();
- var ctx="\n[Data summary for Shuvo: month income "+fmt(a.tt.mi)+", expense "+fmt(a.tt.me)+", balance "+fmt(a.tt.balance)+(a.top?", top category "+catName(a.top)+" "+fmt(a.topAmt):"")+", instalments due "+a.due.length+" ("+fmt(a.dueAmt)+"), receivable "+fmt(a.recv)+", payable "+fmt(a.pay)+"]";
- var aiLocalId="local-ai-"+Date.now();
- mergeSupport([{id:aiLocalId,sender:"user",message:AI_MARK+text,created_at:new Date().toISOString()}]);refreshAiBox();
- var aiAttempt=function(n){return api("/rest/v1/support_messages",{method:"POST",body:{sender:"user",message:AI_MARK+text+ctx},headers:{"Prefer":"return=representation"}})
-  .catch(function(e){if(n<1)return new Promise(function(r){setTimeout(r,1200);}).then(function(){return aiAttempt(n+1);});throw e;});};
- aiAttempt(0)
- .then(function(r){state.support=state.support.filter(function(m){return m.id!==aiLocalId;});if(r&&r[0])mergeSupport([r[0]]);refreshAiBox();})
- .catch(function(e){state.msg=L("মেসেজ যায়নি — ইন্টারনেট দেখে আবার পাঠাও।","Message not sent — check internet and send again.");state.msgType="err";refreshAiBox();})
- .then(function(){aiSending=false;});
 }
 function aiBodyHtml(){
  var chips=[L("কীভাবে সঞ্চয় বাড়াবো?","How can I save more?"),L("খরচ কোথায় কমাবো?","Where should I cut spending?"),L("কিস্তি নিয়ে সাজেশন দাও","Advice on my instalments"),L("বাজেট কেমন হওয়া উচিত?","What budget should I set?"),L("এই মাসে বাজারে কত খরচ হয়েছে?","How much did I spend on groceries this month?"),L("আমার আর্থিক স্বাস্থ্য স্কোর কত?","What is my financial health score?")];
- return '<div class="chatBox" id="aiChatBox">'+aiChatHtml()+'</div>'+
- '<div class="aiChips">'+chips.map(function(c){return '<button type="button" class="aiChip" onclick="sendAi(\''+jsq(c)+'\')">'+esc(c)+'</button>';}).join("")+'</div>'+
- '<div class="chatActions"><button type="button" class="ghost" onclick="endAiChat()">'+esc(L("কথা শেষ করুন","End chat"))+'</button></div>'+
- '<div class="chatRow"><textarea id="aiInput" rows="2" placeholder="'+esc(L("সাজেশন চাও — যেমন: এই মাসে কত বাঁচাতে পারবো?","Ask for a suggestion…"))+'"></textarea><button onclick="sendAi()">'+esc(t("send"))+'</button></div>'+
- '<p class="muted center" style="margin-top:10px">'+L("সাজেশন তোমার নিজের হিসাব থেকেই তৈরি হয়।","Suggestions are made from your own records.")+'</p>';
+ var controls=state.aiEnded
+  ?'<div class="chatActions"><button type="button" onclick="newAiChat()">'+esc(L("নতুন করে শুরু করুন","Start new chat"))+'</button></div>'
+  :'<div class="aiChips">'+chips.map(function(c){return '<button type="button" class="aiChip" onclick="sendAi(\''+jsq(c)+'\')">'+esc(c)+'</button>';}).join("")+'</div>'
+   +'<div class="chatActions"><button type="button" class="ghost" onclick="endAiChat()">'+esc(L("কথা শেষ করুন","End chat"))+'</button></div>'
+   +'<div class="chatRow"><textarea id="aiInput" rows="2" placeholder="'+esc(L("সাজেশন চাও — যেমন: এই মাসে কত বাঁচাতে পারবো?","Ask for a suggestion…"))+'"></textarea><button onclick="sendAi()">'+esc(t("send"))+'</button></div>';
+ return '<div class="chatBox" id="aiChatBox">'+aiChatHtml()+'</div>'+controls
+ +'<p class="muted center" style="margin-top:10px">'+L("সাজেশন তোমার নিজের হিসাব থেকেই তৈরি হয়, এই ফোনেই থাকে — লাইভ চ্যাট থেকে সম্পূর্ণ আলাদা।","Suggestions are made from your own records, stay on this phone, and are fully separate from Live Chat.")+'</p>';
 }
-function openAi(){pushNav("more","ai",false);state.tab="more";state.screen="ai";state.notifOpen=false;state.msg="";render();window.scrollTo(0,0);fetchSupport();}
+function openAi(){pushNav("more","ai",false);state.tab="more";state.screen="ai";state.notifOpen=false;state.msg="";render();window.scrollTo(0,0);aiCleanupLegacy();}
 
 function viewHome(){
  var tt=totals(),hid=balHidden();
@@ -3590,12 +3625,6 @@ function sendSupportTopic(kind,text){
  if(!el)return;el.value=text;
  if(kind==="guest")sendGuestSupport();else sendSupport();
 }
-function copyChatTranscript(kind){
- var lines=visibleChat(kind).filter(function(m){return m.message!==CHAT_END;})
-  .map(function(m){return (m.sender==="user"?L("তুমি: ","You: "):"Shuvo: ")+m.message;});
- if(!lines.length){showMsg(L("এখনো কোনো কথা হয়নি।","No conversation yet."));return;}
- shareText(L("Expat Hisab লাইভ চ্যাট","Expat Hisab Live Chat"),lines.join("\n"));
-}
 function refreshChatControls(kind){
  var c=document.getElementById(kind==="guest"?"guestChatControls":"chatControls");
  if(!c)return;
@@ -3621,7 +3650,7 @@ function deleteChatRows(kind,ids){
 function postEndMarker(kind){
  var req;
  if(kind==="guest")req=guestApi("/rest/v1/support_messages",{method:"POST",body:{guest_id:getGuestId(),user_id:null,sender:"user",message:CHAT_END_USER},headers:{"Prefer":"return=minimal"}});
- else if(kind==="ai")req=api("/rest/v1/support_messages",{method:"POST",body:{sender:"user",message:AI_MARK+AI_END},headers:{"Prefer":"return=minimal"}});
+ else if(kind==="ai")return; /* AI is local-only now: nothing to post */
  else req=api("/rest/v1/support_messages",{method:"POST",body:{sender:"user",message:CHAT_END_USER},headers:{"Prefer":"return=minimal"}});
  state._ending=kind;
  var done=function(){if(state._ending===kind)state._ending=null;};
@@ -3631,13 +3660,13 @@ function clearChatThread(kind){
  /* kind: user | guest | ai — fully separate cutoffs, auto-delete */
  state.msg="";state.msgType="";
  if(kind==="ai"){
-  var aiIds=aiVisibleRows().map(function(m){return m.id;});
-  var allIds=(state.support||[]).map(function(m){return String(m.id||"");}).filter(Boolean);
-  try{localStorage.setItem(aiMetaKey(),JSON.stringify({cutoffIds:allIds,cutoffMs:0}));}catch(e){}
-  state.aiLocal=[];
-  postEndMarker("ai"); /* send end message first, then delete all old */
-  deleteChatRows("user",aiIds);
-  refreshAiBox();
+  /* Dictated thank-you shows, then every old AI message is deleted from
+     this device at once; input stays off until the user restarts. */
+  setAiThread([]);
+  try{localStorage.removeItem(aiThreadKey());}catch(e){}
+  state.aiLocal=[];state.aiEnded=true;
+  aiCleanupLegacy();
+  render();refreshAiBox();
   return;
  }
  var rows=visibleChat(kind),ids=rows.map(function(m){return m.id;});
@@ -8235,7 +8264,7 @@ function ehFamilyExpiryCheck(){
 var _aiBody=window.aiBodyHtml;
 window.aiBodyHtml=function(){
  return '<div class="warnBox">🔒 '+L("গোপনীয়তা: উত্তরের জন্য তোমার হিসাবের সারাংশ সাপোর্টের সাথে শেয়ার হতে পারে। লাইভ চ্যাট আলাদা — এখানে শুধু AI সাজেশন।",
-  "Privacy: a summary of your accounts may be shared with support to answer you. Live chat is separate — this is AI Suggestions only.")+"</div>"+_aiBody();
+  "Privacy: AI Suggestions answers from your records on this phone only. Live chat is separate.")+"</div>"+_aiBody();
 };
 
 /* ---------- M/N. Reminders: inst 3d+1d, monthly PDF, last login ---------- */
