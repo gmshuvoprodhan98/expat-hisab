@@ -1498,7 +1498,8 @@ try{localStorage.removeItem("eh_anon_key");localStorage.removeItem("eh_pending_c
 function getSess(){try{return JSON.parse(localStorage.getItem(LS.sess)||"null");}catch(e){return null;}}
 function setSess(s){if(s)localStorage.setItem(LS.sess,JSON.stringify(s));else localStorage.removeItem(LS.sess);}
 var msgTimer=null;
-function showMsg(m,type){state.msg=m;state.msgType=type||"err";render();if(msgTimer)clearTimeout(msgTimer);if(type==="ok")msgTimer=setTimeout(function(){if(state.msg===m){state.msg="";render();}},4500);}
+function showMsg(m,type){state.msg=m;state.msgType=type||"err";render();if(msgTimer)clearTimeout(msgTimer);msgTimer=setTimeout(function(){if(state.msg===m){state.msg="";render();}},type==="ok"?4500:8000);}
+function showFieldMsg(id,m){showMsg(m);var el=document.getElementById(id);if(el){el.style.outline="2px solid #e5484d";el.style.outlineOffset="1px";try{el.scrollIntoView({block:"center",behavior:"smooth"});}catch(e){}setTimeout(function(){try{el.focus({preventScroll:true});}catch(e){try{el.focus();}catch(e2){}}},80);}}
 function clearMsg(){state.msg="";render();}
 function isTableMissing(e){if(!e)return false;if(e.code==="PGRST204")return false;if(e.status===404||e.code==="PGRST205"||e.code==="42P01")return true;return /could not find the table|relation .* does not exist|table .* not found/i.test(e.message||"");}
 function setupErr(flag,setupText,e){state.busy=false;if(isTableMissing(e)){state[flag]=true;showMsg(setupText);}else{state[flag]=false;showMsg(errText(e));}}
@@ -2712,20 +2713,24 @@ function addMessDeposit(){if(state.busy)return;
  var _mm=state.messMonth||today().slice(0,7);
  if(typeof messIsClosed==="function"&&messIsClosed(_mm)){showMsg(L("এই মাস ক্লোজ করা — আগে আবার খোলো।","This month is closed — reopen it first."));return;}
  var sel=document.getElementById("mdMember");var amt=parseAmt(document.getElementById("mdAmt").value);
- if(!sel.value||!(amt>0)||amt>10000000||!validDate(document.getElementById("mdDate").value)){showMsg(L("সদস্য আর জমার পরিমাণ দাও।","Choose member and deposit amount."));return;}
+ if(!sel.value){showFieldMsg("mdMember",L("কে জমা দিয়েছে, সদস্য বেছে নাও।","Choose who deposited."));return;}
+ if(!(amt>0)||amt>10000000){showFieldMsg("mdAmt",L("পরিমাণের ঘর খালি — কত টাকা জমা লেখো, যেমন: 38। তারপর + জমা চাপ দাও।","Amount is empty — write the deposit amount, e.g. 38, then tap + Deposit."));return;}
+ if(!validDate(document.getElementById("mdDate").value)){showFieldMsg("mdDate",L("তারিখ ঠিক করে দাও।","Pick a valid date."));return;}
  var member=state.messMembers.filter(function(m){return m.id===sel.value;})[0]||{};
- state.busy=true;render();insertResilient("/rest/v1/mess_deposits",{member_id:sel.value,member_name:member.name||"",amount:amt,date:document.getElementById("mdDate").value,note:document.getElementById("mdNote").value.trim()},["member_name","note"]).then(function(){clearFormDraft(["mdAmt","mdNote"]);loadAll();}).catch(messMissingMsg);
+ state.busy=true;render();insertResilient("/rest/v1/mess_deposits",{member_id:sel.value,member_name:member.name||"",amount:amt,date:document.getElementById("mdDate").value,note:document.getElementById("mdNote").value.trim()},["member_name","note"]).then(function(){clearFormDraft(["mdAmt","mdNote"]);loadAll();showMsg(L("জমা যোগ হয়েছে ✓","Deposit added ✓"),"ok");}).catch(messMissingMsg);
 }
 function addMessExpense(){if(state.busy)return;
  var _mm=state.messMonth||today().slice(0,7);
  if(typeof messIsClosed==="function"&&messIsClosed(_mm)){showMsg(L("এই মাস ক্লোজ করা — আগে আবার খোলো।","This month is closed — reopen it first."));return;}
  var sel=document.getElementById("meMember");var amt=parseAmt(document.getElementById("meAmt").value);
  var title=document.getElementById("meTitle").value.trim();
- if(!(amt>0)||amt>10000000||!title||!validDate(document.getElementById("meDate").value)){showMsg(L("বাজারের বিবরণ আর পরিমাণ দাও।","Enter bazaar details and amount."));return;}
+ if(!title){showFieldMsg("meTitle",L("কী বাজার, সেটা লেখো — যেমন: খেপসা।","Write what the bazaar item is."));return;}
+ if(!(amt>0)||amt>10000000){showFieldMsg("meAmt",L("পরিমাণের ঘর খালি — বাজারে কত টাকা লেগেছে লেখো, যেমন: 38। তারপর + বাজার চাপ দাও।","Amount is empty — write how much the bazaar cost, e.g. 38, then tap + Bazaar."));return;}
+ if(!validDate(document.getElementById("meDate").value)){showFieldMsg("meDate",L("তারিখ ঠিক করে দাও।","Pick a valid date."));return;}
  var member=state.messMembers.filter(function(m){return m.id===sel.value;})[0]||{};
  state.busy=true;render();var meDate=document.getElementById("meDate").value;
  insertResilient("/rest/v1/mess_expenses",{spent_by:sel.value||null,spent_by_name:member.name||"",title:title,amount:amt,date:meDate},["spent_by_name"],null,
-  [{spent_by:member.name||"",title:title,amount:amt,date:meDate},{title:title,amount:amt,date:meDate}]).then(function(){clearFormDraft(["meAmt","meTitle"]);loadAll();}).catch(messMissingMsg);
+  [{spent_by:member.name||"",title:title,amount:amt,date:meDate},{title:title,amount:amt,date:meDate}]).then(function(){clearFormDraft(["meAmt","meTitle"]);loadAll();showMsg(L("বাজার যোগ হয়েছে ✓","Bazaar added ✓"),"ok");}).catch(messMissingMsg);
 }
 
 function mealCounts(month){try{return JSON.parse(localStorage.getItem("eh_meal_counts_"+month)||"{}");}catch(e){return{};}}
@@ -2803,8 +2808,8 @@ function messHtml(){
  }).join(""):'<p class="muted">'+L("এখনো সদস্য নেই — ৩/৫/১০ জন যারা একসাথে খাও, তাদের নাম যোগ করো।","No members yet — add everyone who eats together.")+"</p>";
  h+='<div class="row"><input id="mmName" placeholder="'+L("নতুন সদস্যের নাম","New member name")+'"><button class="small ghost" onclick="pickContact(\'mmName\')">'+icon("users")+L("কন্টাক্ট","Contacts")+'</button><button class="small" onclick="addMessMember()">+ '+L("সদস্য","Member")+"</button></div>";
  var opts=state.messMembers.map(function(m){return '<option value="'+jsq(m.id)+'">'+esc(m.name)+"</option>";}).join("");
- if(count)h+='<h3>'+icon("cash")+L("জমা যোগ করো","Add deposit")+'</h3><label>'+t("name")+'</label><select id="mdMember">'+opts+'</select><div class="row"><div><label>'+t("amount")+'</label><input id="mdAmt" inputmode="decimal"></div><div><label>'+t("date")+'</label><input id="mdDate" type="date" value="'+today()+'"></div></div><label>'+t("note")+'</label><input id="mdNote"><button onclick="addMessDeposit()">+ '+L("জমা","Deposit")+"</button>";
- if(count)h+='<h3>'+icon("cart")+L("বাজার যোগ করো","Add bazaar expense")+'</h3><label>'+L("কে বাজার করেছে","Who spent")+'</label><select id="meMember">'+opts+'</select><label>'+L("কী বাজার / উদ্দেশ্য","Item / purpose")+'</label><input id="meTitle" placeholder="'+L("যেমন: চাল, ডাল, মুরগি","e.g. rice, lentils, chicken")+'"><div class="row"><div><label>'+t("amount")+'</label><input id="meAmt" inputmode="decimal"></div><div><label>'+t("date")+'</label><input id="meDate" type="date" value="'+today()+'"></div></div><button onclick="addMessExpense()">+ '+L("বাজার","Bazaar")+"</button>";
+ if(count)h+='<h3>'+icon("cash")+L("জমা যোগ করো","Add deposit")+'</h3><label>'+t("name")+'</label><select id="mdMember">'+opts+'</select><div class="row"><div><label>'+t("amount")+'</label><input id="mdAmt" inputmode="decimal" placeholder="0.00"></div><div><label>'+t("date")+'</label><input id="mdDate" type="date" value="'+today()+'"></div></div><label>'+t("note")+'</label><input id="mdNote"><button onclick="addMessDeposit()">+ '+L("জমা","Deposit")+"</button>";
+ if(count)h+='<h3>'+icon("cart")+L("বাজার যোগ করো","Add bazaar expense")+'</h3><label>'+L("কে বাজার করেছে","Who spent")+'</label><select id="meMember">'+opts+'</select><label>'+L("কী বাজার / উদ্দেশ্য","Item / purpose")+'</label><input id="meTitle" placeholder="'+L("যেমন: চাল, ডাল, মুরগি","e.g. rice, lentils, chicken")+'"><div class="row"><div><label>'+t("amount")+'</label><input id="meAmt" inputmode="decimal" placeholder="0.00"></div><div><label>'+t("date")+'</label><input id="meDate" type="date" value="'+today()+'"></div></div><button onclick="addMessExpense()">+ '+L("বাজার","Bazaar")+"</button>";
  h+="<h3>"+L("বিস্তারিত ইতিহাস","Details history")+"</h3>";
  function memberName(idOrName){var mm=state.messMembers.filter(function(m){return m.id===idOrName||m.name===idOrName;})[0];return mm?mm.name:"";}
  var hist=deps.map(function(d){return{date:d.date,label:(d.member_name||memberName(d.member_id))+" — "+L("জমা","Deposit")+(d.note?" ("+d.note+")":""),amount:Number(d.amount)||0,pos:true,table:"mess_deposits",id:d.id};})
@@ -2813,7 +2818,7 @@ function messHtml(){
  h+=hist.length?hist.map(function(x){return '<div class="item"><div><b>'+esc(x.label)+'</b><div class="muted">'+esc(x.date)+'</div></div><div class="amt '+(x.pos?"pos":"neg")+'">'+(x.pos?"+":"−")+fmt(x.amount)+'</div><button class="iconbtn" onclick="delRow(\''+x.table+'\',\''+jsq(x.id)+'\')">'+icon("trash")+'</button></div>';}).join(""):'<p class="empty">'+t("empty")+"</p>";
  return h;
 }
-function msgHtml(){return state.msg?'<div class="msg '+state.msgType+'" role="status" aria-live="polite">'+esc(state.msg)+'<button class="msgClose" aria-label="'+esc(L("বন্ধ করো","Close"))+'" onclick="clearMsg()">×</button></div>':"";}
+function msgHtml(){return state.msg?'<div class="msg '+state.msgType+'" style="position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:14px;right:14px;z-index:9998;margin:0;box-shadow:0 12px 32px rgba(0,0,0,.45)" role="status" aria-live="polite">'+esc(state.msg)+'<button class="msgClose" aria-label="'+esc(L("বন্ধ করো","Close"))+'" onclick="clearMsg()">×</button></div>':"";}
 function txItem(x){
  var inc=x.type==="income",tr=x.category==="transfer";
  var sel=state.bulkMode?'<input type="checkbox" class="bulkChk" '+(state.bulkSel&&state.bulkSel[x.id]?"checked":"")+' onchange="toggleBulkSel(\''+jsq(x.id)+'\',this.checked)" aria-label="'+esc(L("বেছে নাও","Select"))+'">':"";
