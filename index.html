@@ -8575,6 +8575,123 @@ window.reportCardPdfData=function(){
  return d;
 };
 
+
+/* ---- Country wallet names: tapping Wallet lists every wallet of the
+   user's country (Saudi: STC Pay, Mobily Pay...; Bangladesh: bKash,
+   Nagad...). Country follows location/timezone/locale, same as currency. */
+var EH_WALLETS={
+ SA:["STC Pay","Mobily Pay","urpay","Tiqmo","Halalah","Bayan Pay","Neoleap","Fawri","Alinma Pay","Barq"],
+ BD:["bKash","Nagad","Rocket","Upay","Tap","CellFin","mCash","OK Wallet","SureCash","iPay","Nexus Pay","Trust Axiata Pay"],
+ AE:["Payit","e& money","Liv","YAP","Wio","Botim Money","Careem Pay","Noon Pay","Mashreq Neo","ADCB Hayyak"],
+ QA:["Ooredoo Money","CBQ Mobile","QNB Mobile","Doha Bank","iPay Qatar","Vodafone Qatar"],
+ KW:["Wamd","Zain Pay","STC Pay Kuwait","Ooredoo Kuwait","KFH","NBK Mobile","Boubyan"],
+ OM:["Thawani","Bank Muscat","Oman Arab Bank","National Bank of Oman","Omantel Pay","Paym"],
+ BH:["BenefitPay","stc Pay Bahrain","bWallet","ila Bank","Zain Bahrain"],
+ MY:["Touch 'n Go eWallet","GrabPay","Boost","MAE","BigPay","ShopeePay","Setel","DuitNow"],
+ SG:["GrabPay","DBS PayLah!","PayNow","Singtel Dash","FavePay","ShopeePay"],
+ IN:["Paytm","PhonePe","Google Pay","Amazon Pay","MobiKwik","Freecharge","BHIM UPI"],
+ PK:["Easypaisa","JazzCash","NayaPay","SadaPay","Raast","Upaisa"],
+ NP:["eSewa","Khalti","IME Pay","Prabhu Pay","CellPay","FonePay"],
+ LK:["eZ Cash","mCash","FriMi","iPay","Genie","HNB SOLO"],
+ ID:["OVO","DANA","GoPay","LinkAja","ShopeePay","Sakuku"],
+ PH:["GCash","Maya","GrabPay","Coins.ph","ShopeePay","Dragonpay"],
+ EG:["Vodafone Cash","Orange Cash","Etisalat Cash","WE Pay","Fawry","InstaPay"],
+ JO:["Zain Cash","Orange Money","CliQ","Dinarak","Umniah Wallet","Gadha"],
+ LB:["Whish Money","OMT","BOB Finance","PinPay"],
+ TR:["Papara","ininal","Paycell","Tosla","Param","Sipay"],
+ GB:["PayPal","Apple Pay","Google Pay","Revolut","Wise","Monzo"],
+ US:["PayPal","Venmo","Cash App","Zelle","Apple Pay","Google Pay"],
+ CA:["PayPal","Interac e-Transfer","Apple Pay","Google Pay","Wealthsimple Cash"],
+ AU:["PayPal","Apple Pay","Google Pay","Beem It","PayID","Wise"],
+ IT:["PayPal","Satispay","Apple Pay","Google Pay","Revolut","Postepay"],
+ ES:["Bizum","PayPal","Apple Pay","Google Pay","Revolut","Verse"],
+ FR:["PayPal","Lydia","Apple Pay","Google Pay","Revolut","Paylib"],
+ DE:["PayPal","Apple Pay","Google Pay","Revolut","N26","giropay"],
+ JP:["PayPay","LINE Pay","Rakuten Pay","d Barai","au PAY","Merpay"],
+ KR:["KakaoPay","Naver Pay","Toss","Samsung Pay","PAYCO"],
+ CN:["Alipay","WeChat Pay","UnionPay","JD Pay"],
+ TH:["TrueMoney","Rabbit LINE Pay","PromptPay","ShopeePay","GrabPay"],
+ VN:["MoMo","ZaloPay","ViettelPay","VNPay","ShopeePay"],
+ MM:["KBZPay","WavePay","CB Pay","AYA Pay","OK Dollar"],
+ KH:["ABA Pay","Wing","TrueMoney","Pi Pay","ACLEDA Mobile"],
+ AF:["M-Paisa","HesabPay","MyMoney"],
+ IQ:["Zain Cash","AsiaHawala","FastPay","NassWallet"],
+ YE:["Mfloos","OneCash","Mahfazati"],
+ SD:["Bankak","Fawry Sudan","mBok"],
+ KE:["M-PESA","Airtel Money","T-Kash"],
+ NG:["OPay","PalmPay","Moniepoint","Paga"],
+ ZA:["Capitec Pay","FNB eWallet","SnapScan","Zapper"],
+ BR:["Pix","PicPay","Mercado Pago","Nubank"],
+ MX:["Mercado Pago","CoDi","BBVA Wallet","Spin by OXXO"]
+};
+var EH_WALLET_SET={};
+Object.keys(EH_WALLETS).forEach(function(c){EH_WALLETS[c].forEach(function(w){EH_WALLET_SET[w.toLowerCase()]=w;});});
+function ehCountry(){
+ try{if(window.AndroidBridge&&AndroidBridge.getLocationCountry){var lc=String(window.AndroidBridge.getLocationCountry()||"").toUpperCase();if(/^[A-Z]{2}$/.test(lc))return lc;}}catch(e){}
+ if(typeof __locCountry!=="undefined"&&__locCountry)return __locCountry;
+ try{var tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
+  var byTz={"Asia/Riyadh":"SA","Asia/Dubai":"AE","Asia/Qatar":"QA","Asia/Kuwait":"KW","Asia/Muscat":"OM","Asia/Bahrain":"BH","Asia/Kuala_Lumpur":"MY","Asia/Singapore":"SG","Asia/Dhaka":"BD","Asia/Kolkata":"IN","Asia/Karachi":"PK","Asia/Kathmandu":"NP","Asia/Colombo":"LK","Asia/Jakarta":"ID","Asia/Manila":"PH","Africa/Cairo":"EG","Asia/Amman":"JO","Asia/Beirut":"LB","Europe/Istanbul":"TR","Europe/London":"GB","America/New_York":"US","America/Toronto":"CA","Australia/Sydney":"AU","Asia/Tokyo":"JP","Asia/Seoul":"KR","Asia/Shanghai":"CN","Asia/Bangkok":"TH","Asia/Ho_Chi_Minh":"VN","Asia/Yangon":"MM","Asia/Phnom_Penh":"KH"};
+  if(byTz[tz])return byTz[tz];}catch(e){}
+ try{var locs=(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language]);
+  for(var i=0;i<locs.length;i++){var m=/-([A-Za-z]{2})\b/.exec(String(locs[i]||""));if(m)return m[1].toUpperCase();}}catch(e){}
+ var byCur={SAR:"SA",BDT:"BD",AED:"AE",QAR:"QA",KWD:"KW",OMR:"OM",BHD:"BH",MYR:"MY",SGD:"SG",INR:"IN",PKR:"PK",NPR:"NP",LKR:"LK",IDR:"ID",PHP:"PHP"};
+ return byCur[curCode()]||"SA";
+}
+function ehWalletNames(){return EH_WALLETS[ehCountry()]||["PayPal","Apple Pay","Google Pay","Wise","Revolut"];}
+window.ehWalletNames=ehWalletNames;window.ehCountry=ehCountry;
+/* ---- Country bank names: tapping Bank lists every bank of the user's
+   country; choosing a name puts the amount in that bank. ---- */
+var EH_BANKS={
+ SA:["Al Rajhi Bank","Saudi National Bank (SNB)","Riyad Bank","Alinma Bank","Bank Albilad","Bank AlJazira","Arab National Bank (anb)","Saudi Awwal Bank (SAB)","Banque Saudi Fransi","The Saudi Investment Bank","Gulf International Bank (meem)","D360 Bank","STC Bank","Vision Bank"],
+ BD:["Dutch-Bangla Bank","BRAC Bank","Eastern Bank","City Bank","Pubali Bank","Islami Bank Bangladesh","Sonali Bank","Janata Bank","Agrani Bank","Rupali Bank","Mutual Trust Bank","Prime Bank","Southeast Bank","National Bank","Bank Asia","Dhaka Bank","IFIC Bank","United Commercial Bank (UCB)","AB Bank","Trust Bank","Mercantile Bank","Premier Bank","Shahjalal Islami Bank","EXIM Bank","Al-Arafah Islami Bank","Social Islami Bank","Union Bank","Global Islami Bank","NRB Bank","NRBC Bank","Meghna Bank","Midland Bank","Padma Bank","Modhumoti Bank","Shimanto Bank","SBAC Bank","Community Bank","Bengal Commercial Bank","Citizen Bank","Bangladesh Commerce Bank","BASIC Bank","Bangladesh Krishi Bank","Probashi Kallyan Bank","ICB Islamic Bank"],
+ AE:["Emirates NBD","First Abu Dhabi Bank (FAB)","Abu Dhabi Commercial Bank (ADCB)","Dubai Islamic Bank","Mashreq Bank","Abu Dhabi Islamic Bank (ADIB)","Commercial Bank of Dubai","RAKBANK","Sharjah Islamic Bank","Ajman Bank","Wio Bank","Liv Bank","Mbank"],
+ QA:["Qatar National Bank (QNB)","Commercial Bank of Qatar (CBQ)","Doha Bank","Qatar Islamic Bank","Masraf Al Rayan","Dukhan Bank","Ahli Bank Qatar","International Bank of Qatar"],
+ KW:["National Bank of Kuwait (NBK)","Kuwait Finance House (KFH)","Boubyan Bank","Gulf Bank","Burgan Bank","Ahli United Bank","Warba Bank","Kuwait International Bank"],
+ OM:["Bank Muscat","National Bank of Oman","Oman Arab Bank","Bank Dhofar","Sohar International","Ahli Bank Oman","Bank Nizwa","Alizz Islamic Bank"],
+ BH:["National Bank of Bahrain","Ahli United Bank","Bank of Bahrain and Kuwait","Ithmaar Bank","Al Salam Bank","Khaleeji Bank","ila Bank","Bahrain Islamic Bank"],
+ MY:["Maybank","CIMB Bank","Public Bank","RHB Bank","Hong Leong Bank","AmBank","Bank Islam","Bank Rakyat","BSN","UOB Malaysia","OCBC Malaysia","HSBC Malaysia"],
+ SG:["DBS Bank","OCBC Bank","UOB Bank","Standard Chartered Singapore","HSBC Singapore","Citibank Singapore","Maybank Singapore","Trust Bank","GXS Bank"],
+ IN:["State Bank of India","HDFC Bank","ICICI Bank","Axis Bank","Kotak Mahindra Bank","Punjab National Bank","Bank of Baroda","Canara Bank","Union Bank of India","IndusInd Bank","Yes Bank","IDFC First Bank"],
+ PK:["Habib Bank (HBL)","United Bank (UBL)","MCB Bank","Allied Bank","National Bank of Pakistan","Meezan Bank","Bank Alfalah","Askari Bank","Faysal Bank","Standard Chartered Pakistan"],
+ NP:["Nepal Bank","Rastriya Banijya Bank","Nabil Bank","Global IME Bank","Himalayan Bank","NIC Asia Bank","Prabhu Bank","Kumari Bank","Laxmi Sunrise Bank","Everest Bank"],
+ LK:["Bank of Ceylon","People's Bank","Commercial Bank of Ceylon","Hatton National Bank","Sampath Bank","Seylan Bank","NDB Bank","DFCC Bank","Pan Asia Bank"],
+ ID:["Bank Central Asia (BCA)","Bank Mandiri","Bank Rakyat Indonesia (BRI)","Bank Negara Indonesia (BNI)","CIMB Niaga","Bank Danamon","Permata Bank","OCBC Indonesia"],
+ PH:["BDO Unibank","Bank of the Philippine Islands (BPI)","Metrobank","Land Bank","PNB","Security Bank","UnionBank","RCBC","China Bank","EastWest Bank"],
+ EG:["National Bank of Egypt","Banque Misr","Commercial International Bank (CIB)","QNB Egypt","Bank of Alexandria","Banque du Caire","HSBC Egypt","Faisal Islamic Bank"],
+ JO:["Arab Bank","Housing Bank","Jordan Kuwait Bank","Bank of Jordan","Cairo Amman Bank","Capital Bank","Jordan Islamic Bank","Safwa Islamic Bank"],
+ LB:["Bank Audi","BLOM Bank","Byblos Bank","Bank of Beirut","Fransabank","Credit Libanais"],
+ TR:["Ziraat Bankasi","Is Bankasi","Garanti BBVA","Akbank","Yapi Kredi","Halkbank","VakifBank","QNB Finansbank","DenizBank","Kuveyt Turk"],
+ GB:["HSBC UK","Barclays","Lloyds Bank","NatWest","Santander UK","Nationwide","Monzo","Starling Bank","Revolut","Halifax"],
+ US:["JPMorgan Chase","Bank of America","Wells Fargo","Citibank","Capital One","US Bank","PNC Bank","TD Bank","Truist","Goldman Sachs"],
+ CA:["Royal Bank of Canada (RBC)","TD Canada Trust","Scotiabank","BMO","CIBC","National Bank of Canada","Desjardins","Tangerine"],
+ AU:["Commonwealth Bank","Westpac","NAB","ANZ","Bendigo Bank","ING Australia","Macquarie Bank","Suncorp Bank"],
+ IT:["Intesa Sanpaolo","UniCredit","Banco BPM","Banca Monte dei Paschi","BPER Banca","Poste Italiane"],
+ ES:["CaixaBank","Banco Santander","BBVA","Banco Sabadell","Bankinter","Unicaja Banco","Kutxabank"],
+ FR:["BNP Paribas","Credit Agricole","Societe Generale","BPCE","Credit Mutuel","La Banque Postale","Boursorama"],
+ DE:["Deutsche Bank","Commerzbank","DZ Bank","Sparkasse","Volksbank","ING Germany","N26","DKB"],
+ JP:["MUFG Bank","SMBC","Mizuho Bank","Resona Bank","Japan Post Bank","Rakuten Bank","SBI Shinsei Bank"],
+ KR:["KB Kookmin Bank","Shinhan Bank","Woori Bank","Hana Bank","NH Nonghyup Bank","KakaoBank","Toss Bank","IBK"],
+ CN:["ICBC","China Construction Bank","Agricultural Bank of China","Bank of China","Bank of Communications","China Merchants Bank","Postal Savings Bank"],
+ TH:["Bangkok Bank","Kasikornbank","Siam Commercial Bank","Krungthai Bank","Bank of Ayudhya (Krungsri)","TMBThanachart","Government Savings Bank"],
+ VN:["Vietcombank","BIDV","VietinBank","Agribank","Techcombank","MB Bank","VPBank","ACB","Sacombank"],
+ MM:["KBZ Bank","AYA Bank","CB Bank","Yoma Bank","Myanma Economic Bank","UAB Bank","AGD Bank"],
+ KH:["ABA Bank","ACLEDA Bank","Canadia Bank","Hattha Bank","Prince Bank","Wing Bank","Vattanac Bank"],
+ AF:["Afghanistan International Bank","Azizi Bank","Pashtany Bank","New Kabul Bank","Maiwand Bank"],
+ IQ:["Trade Bank of Iraq","Rafidain Bank","Rasheed Bank","Bank of Baghdad","Iraqi Islamic Bank","Ashur International Bank"],
+ YE:["CAC Bank","International Bank of Yemen","Yemen Kuwait Bank","Tadhamon Bank","Saba Islamic Bank"],
+ SD:["Bank of Khartoum","Faisal Islamic Bank Sudan","Omdurman National Bank","Sudanese Islamic Bank"],
+ KE:["Equity Bank","KCB Bank","Co-operative Bank","NCBA Bank","Absa Kenya","Standard Chartered Kenya","Stanbic Bank"],
+ NG:["Access Bank","GTBank","First Bank of Nigeria","UBA","Zenith Bank","Fidelity Bank","Stanbic IBTC","Wema Bank"],
+ ZA:["Standard Bank","First National Bank (FNB)","Absa Bank","Nedbank","Capitec Bank","Investec","African Bank"],
+ BR:["Itau Unibanco","Banco do Brasil","Bradesco","Santander Brasil","Caixa Economica","Nubank","Banco Inter"],
+ MX:["BBVA Mexico","Banorte","Santander Mexico","Citibanamex","HSBC Mexico","Scotiabank Mexico","Banco Azteca"]
+};
+var EH_BANK_SET={};
+Object.keys(EH_BANKS).forEach(function(c){EH_BANKS[c].forEach(function(w){EH_BANK_SET[w.toLowerCase()]=w;});});
+function ehBankNames(){return EH_BANKS[ehCountry()]||["HSBC","Standard Chartered","Citibank","Wise","Revolut"];}
+window.ehBankNames=ehBankNames;
+
+
 /* ---------- Cash vs Bank separate balances (OTA) ---------- */
 function cbToken(note){var m=/^\[([^\]]{1,60})\]/.exec(String(note||""));return m?m[1].trim():"";}
 function cbBalances(cur){
@@ -8586,12 +8703,26 @@ function cbBalances(cur){
  var gen={cash:num(open.cash),bank:num(open.bank),wallet:num(open.wallet)};
  var genTx={cash:0,bank:0,wallet:0};
  var named=accs.map(function(a){return {name:a.name,type:(a.type==="bank"||a.type==="wallet")?a.type:"cash",opening:num(a.balance),tx:0,balance:num(a.balance)};});
+ /* A chosen country wallet (STC Pay, bKash...) is its own wallet bucket
+    even before it is added as an account, so its money never lands in bank. */
+ (state.tx||[]).forEach(function(x){
+  if(txCur(x)!==cur)return;
+  cbToken(x.note).split("→").forEach(function(part){
+   var tok=part.trim(),canon=EH_WALLET_SET[tok.toLowerCase()],bcanon=EH_BANK_SET[tok.toLowerCase()];
+   if(canon&&!named.some(function(a){return a.name.toLowerCase()===canon.toLowerCase();}))
+    named.push({name:canon,type:"wallet",opening:0,tx:0,balance:0});
+   else if(bcanon&&!named.some(function(a){return a.name.toLowerCase()===bcanon.toLowerCase();}))
+    named.push({name:bcanon,type:"bank",opening:0,tx:0,balance:0});
+  });
+ });
  function bucket(tok){
   tok=String(tok||"").trim();
   for(var i=0;i<named.length;i++)if(named[i].name.toLowerCase()===tok.toLowerCase())return named[i];
   var t=tok.toLowerCase();
   if(t==="cash"||t==="নগদ")return "cash";
   if(t==="wallet"||t==="ওয়ালেট")return "wallet";
+  if(EH_WALLET_SET[t])return "wallet";
+  if(EH_BANK_SET[t])return "bank";
   return "bank"; /* Bank or a deleted/unknown account name */
  }
  function apply(tok,delta){
@@ -8664,22 +8795,30 @@ function cbHeroHtml(){
  }
  var bankLines=cb.accounts.filter(function(x){return x.type==="bank";})
   .map(function(x){return '<div style="display:flex;justify-content:space-between;padding:1px 2px 1px 22px;font-size:13px;opacity:.88"><span>🏦 '+esc(x.name)+'</span><span>'+v(x.balance)+'</span></div>';}).join("");
+ /* Home card stays short: total, bank, wallet only.
+    Everything else lives in the expandable details below. */
+ var walletLines=cb.accounts.filter(function(x){return x.type==="wallet";})
+  .map(function(x){return '<div style="display:flex;justify-content:space-between;padding:1px 2px 1px 22px;font-size:13px;opacity:.88"><span>👛 '+esc(x.name)+'</span><span>'+v(x.balance)+'</span></div>';}).join("");
  return '<div style="margin-top:12px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:12px">'
   +row("💰 "+L("মোট ব্যালেন্স","Total balance"),cb.total,false,"#ffd970")
   +row("🏦 "+L("ব্যাংকে (Bank)","In bank"),cb.bank)
-  +bankLines
+  +row("👛 "+L("ওয়ালেট (Wallet)","In wallet"),cb.wallet)
+  +'<details style="margin-top:8px"><summary style="cursor:pointer;font-size:14px;font-weight:700;padding:8px 2px;list-style:none">'
+  +esc(L("বিস্তারিত দেখো ▾","Show details ▾"))+"</summary>"
   +row("💵 "+L("হাতে নগদ (Cash)","Cash in hand"),cb.cash)
-  +(cb.wallet?row("👛 "+L("ওয়ালেট","Wallet"),cb.wallet):"")
+  +(bankLines?'<div style="font-size:12px;opacity:.8;margin-top:6px">'+esc(L("ব্যাংক অনুযায়ী","By bank"))+"</div>"+bankLines:"")
+  +(walletLines?'<div style="font-size:12px;opacity:.8;margin-top:6px">'+esc(L("ওয়ালেট অনুযায়ী","By wallet"))+"</div>"+walletLines:"")
   +row("🤝 "+L("পাওনা (আমি পাবো)","Receivable (I will get)"),recv)
   +row("🧾 "+L("দেনা (আমার থেকে পাবে)","Payable (I owe)"),-pay)
   +(dueInst>0?row("💳 "+L("বাকি কিস্তি","Due instalments"),-dueInst):"")
   +row("✅ "+L("সব কাটাকাটি করে বাকি","Net remaining after all"),net,true,net>=0?"#ffd970":"#ffb4a2")
-  +'<div style="font-size:12px;opacity:.82;margin-top:2px">'+esc(L("মোট + পাওনা − দেনা"+(dueInst>0?" − বাকি কিস্তি":""),"Total + receivable − payable"+(dueInst>0?" − due instalments":"")))+'</div>'
+  +'<div style="font-size:12px;opacity:.82;margin-top:2px">'+esc(L("মোট + পাওনা − দেনা"+(dueInst>0?" − বাকি কিস্তি":""),"Total + receivable − payable"+(dueInst>0?" − due instalments":"")))+"</div>"
   +'<div style="display:flex;gap:8px;margin-top:10px">'
-  +'<button class="btnGlass" style="flex:1;padding:8px" onclick="ehGoTransfer()">🔁 '+esc(L("ক্যাশ ↔ ব্যাংক","Cash ↔ bank"))+'</button>'
-  +'<button class="btnGlass" style="flex:1;padding:8px" onclick="homeOpen(\'accounts\')">'+esc(L("সেটআপ","Setup"))+'</button></div>'
-  +(cb.setup?"":'<p style="font-size:12px;opacity:.85;margin:8px 0 0">'+esc(L("এখন হাতে কত আর ব্যাংকে কত আছে, সেটআপে একবার বসিয়ে নাও — তারপর আয়-খরচে ক্যাশ/ব্যাংক বাছলেই নিজে নিজে বদলাবে।","Set how much cash and bank money you have now once — then choosing cash/bank on income & expense updates it automatically."))+'</p>')
-  +'</div>';
+  +'<button class="btnGlass" style="flex:1;padding:8px" onclick="ehGoTransfer()">🔁 '+esc(L("ক্যাশ ↔ ব্যাংক","Cash ↔ bank"))+"</button>"
+  +'<button class="btnGlass" style="flex:1;padding:8px" onclick="homeOpen(\'accounts\')">'+esc(L("সেটআপ","Setup"))+"</button></div>"
+  +"</details>"
+  +(cb.setup?"":'<p style="font-size:12px;opacity:.85;margin:8px 0 0">'+esc(L("এখন হাতে কত আর ব্যাংকে কত আছে, বিস্তারিত খুলে সেটআপে একবার বসিয়ে নাও — তারপর আয়-খরচে ক্যাশ/ব্যাংক/ওয়ালেট বাছলেই নিজে নিজে বদলাবে।","Open details and set how much cash and bank money you have now once — then choosing cash/bank/wallet on income & expense updates it automatically."))+"</p>")
+  +"</div>";
 }
 var _viewHomeCb=window.viewHome;
 window.viewHome=function(){
@@ -8715,7 +8854,9 @@ window.accountsBodyHtml=function(){
   }).join("");
  }
  h+='<h3>'+L("নতুন ব্যাংক/ওয়ালেট অ্যাকাউন্ট যোগ করো","Add a bank/wallet account")+'</h3>'
-  +'<label>'+L("অ্যাকাউন্টের নাম","Account name")+'</label><input id="accName" placeholder="'+esc(L("যেমন: আল রাজহি ব্যাংক","e.g. Al Rajhi Bank"))+'">'
+  +'<label>'+L("অ্যাকাউন্টের নাম","Account name")+'</label><input id="accName" list="ehWalletList" placeholder="'+esc(L("যেমন: আল রাজহি ব্যাংক / STC Pay","e.g. Al Rajhi Bank / STC Pay"))+'">'
+  +'<datalist id="ehWalletList">'+ehBankNames().concat(ehWalletNames()).map(function(w){return '<option value="'+esc(w)+'">';}).join("")+"</datalist>"
+  +'<p class="muted" style="margin:4px 0">'+esc(L("নামে চাপ দিলেই তোমার দেশের সব ব্যাংক ও ওয়ালেটের নাম আসবে।","Tap the name field to see all banks and wallets of your country."))+"</p>"
   +'<div class="row"><div><label>'+L("ধরন","Type")+'</label><select id="accTypeNew"><option value="bank">'+L("ব্যাংক","Bank")+'</option><option value="wallet">'+L("ওয়ালেট","Wallet")+'</option><option value="cash">'+L("নগদ","Cash")+'</option></select></div>'
   +'<div><label>'+L("এখনকার ব্যালেন্স","Current balance")+' ('+curCode()+')</label><input id="accBal" type="number" inputmode="decimal" placeholder="0"></div></div>'
   +'<button onclick="ehCbAddAccount()">'+L("অ্যাকাউন্ট যোগ করো","Add account")+'</button>';
@@ -8742,9 +8883,22 @@ window.ehAccEdit=function(i){
 /* Add form: cash/bank choice everywhere (income, expense, transfer) */
 function cbSourceOptions(sel){
  var accs=ehLocal("eh_accounts",[]).filter(function(a){return (a.currency||curCode())===curCode();});
- var opts=[["Cash","💵 "+L("নগদ (Cash)","Cash")],["Bank","🏦 "+L("ব্যাংক (Bank)","Bank")],["Wallet","👛 "+L("ওয়ালেট (Wallet)","Wallet")]];
- accs.forEach(function(a){opts.push([a.name,(a.type==="bank"?"🏦 ":a.type==="wallet"?"👛 ":"💵 ")+a.name]);});
- return opts.map(function(o){return '<option value="'+esc(o[0])+'"'+(o[0]===sel?" selected":"")+">"+esc(o[1])+"</option>";}).join("");
+ function opt(v,label){return '<option value="'+esc(v)+'"'+(v===sel?" selected":"")+">"+esc(label)+"</option>";}
+ var _dup=function(name){return accs.some(function(a){var x=a.name.toLowerCase(),y=name.toLowerCase();return x===y||y.indexOf(x+" ")===0||x.indexOf(y+" ")===0;});};
+ var wallets=ehWalletNames().filter(function(w){return !_dup(w);}),banks=ehBankNames().filter(function(w){return !_dup(w);});
+ var h=opt("Cash","💵 "+L("নগদ (Cash)","Cash"))
+  +'<optgroup label="🏦 '+esc(L("ব্যাংক — তোমার দেশের সব ব্যাংক","Bank — all banks of your country"))+'">'
+  +opt("Bank","🏦 "+L("ব্যাংক (সাধারণ)","Bank (general)"))
+  +banks.map(function(w){return opt(w,"🏦 "+w);}).join("")
+  +"</optgroup>"
+  +'<optgroup label="👛 '+esc(L("ওয়ালেট — তোমার দেশের সব ওয়ালেট","Wallet — all wallets of your country"))+'">'
+  +opt("Wallet","👛 "+L("ওয়ালেট (সাধারণ)","Wallet (general)"))
+  +wallets.map(function(w){return opt(w,"👛 "+w);}).join("")
+  +"</optgroup>";
+ var mine=accs;
+ if(mine.length)h+='<optgroup label="'+esc(L("আমার অ্যাকাউন্ট","My accounts"))+'">'
+  +mine.map(function(a){return opt(a.name,(a.type==="bank"?"🏦 ":a.type==="wallet"?"👛 ":"💵 ")+a.name);}).join("")+"</optgroup>";
+ return h;
 }
 var _viewAddCb=window.viewAdd;
 window.viewAdd=function(){
