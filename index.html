@@ -962,7 +962,7 @@ html{scroll-behavior:auto!important}
 .achConfetti i{position:absolute;top:-12px;width:8px;height:14px;border-radius:2px;animation:achFall 1.8s ease-in forwards}
 @keyframes achFall{to{transform:translateY(360px) rotate(560deg);opacity:0}}
 </style>
-<style id="iosFix">
+<style id="ehPhotoFix">.ehHasFrame .miniAvatar,.ehHasFrame .headAvatar,.headAvatarWrap .headAvatar,.avatarRing .miniAvatar{object-position:50% 28%!important}</style><style id="iosFix">
 button{-webkit-appearance:none;appearance:none}
 .homeHead{display:flex!important;align-items:center;justify-content:space-between;gap:8px}
 .homeHeadLeft{display:flex!important;align-items:center;gap:7px;min-width:0;flex:1 1 auto}
@@ -2316,7 +2316,7 @@ function loadAllInner(doneLoad){
    if(r[0].ok)state.tx=r[0].data||[];
    if(r[1].ok)state.inst=r[1].data||[];
    if(r[2].ok)state.debts=r[2].data||[];
-   if(r[3].ok){state.profile=(r[3].data&&r[3].data[0])||null;state.profilePhoto=null;if(window.ehBalancePull)try{ehBalancePull();}catch(e){}}
+   if(r[3].ok){state.profile=(r[3].data&&r[3].data[0])||null;state.profilePhoto=null;if(window.ehRestorePendingPhoto)try{ehRestorePendingPhoto();}catch(e){}if(window.ehBalancePull)try{ehBalancePull();}catch(e){}}
    if(r[4].ok){state.support=[];mergeSupport(r[4].data||[]);}
    if(r[5].ok)state.goals=r[5].data||[];
    if(r[6].ok)state.messMembers=messParseMembers(r[6].data||[]);
@@ -3272,24 +3272,11 @@ function regAvatarHtml(){
 function onRegPhotoChosen(input){
  captureRegDraft();
  var file=input.files&&input.files[0];try{input.value="";}catch(e){}if(!file)return;
- if(!/^image\//.test(file.type||"")||file.size>15*1024*1024){showMsg(L("ছবি ফাইল দাও (সর্বোচ্চ ১৫ MB)।","Choose an image file (max 15 MB)."));return;}
- var reader=new FileReader();
- reader.onload=function(){
-  var img=new Image();
-  img.onload=function(){
-   var size=256,canvas=document.createElement("canvas");
-   var scale=Math.min(1,size/Math.max(img.width,img.height));
-   canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);
-   canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
-   state.regPhoto=canvas.toDataURL("image/jpeg",0.8);
-   var el=document.getElementById("regAvatarPreview");
-   if(el)el.innerHTML=regAvatarHtml();
-  };
-  img.onerror=function(){showMsg(L("ছবিটা পড়া যায়নি — অন্য ছবি দাও।","Could not read that photo — choose another."));};
-  img.src=reader.result;
- };
- reader.onerror=function(){showMsg(L("ছবিটা পড়া যায়নি — অন্য ছবি দাও।","Could not read that photo — choose another."));};
- reader.readAsDataURL(file);
+ ehReadPhotoFile(file,function(photo){
+  state.regPhoto=photo;
+  var el=document.getElementById("regAvatarPreview");
+  if(el)el.innerHTML=regAvatarHtml();else render();
+ });
 }
 function viewAuth(){
  if(state.authMode==="reset")return viewReset();
@@ -3317,7 +3304,7 @@ function viewAuth(){
    h+='<div class="wizTitle">'+L("তোমার পরিচয়","Who are you?","آپ کی شناخت","आपकी पहचान")+"</div>"+
     '<p class="wizSub">'+L("নামটা দিলেই শুরু — বাকিগুলো পরে প্রোফাইল থেকেও বদলানো যাবে।","Just your name to start — everything can be changed later in Profile.")+"</p>"+
     '<div class="regAvatarWrap"><div id="regAvatarPreview">'+regAvatarHtml()+"</div>"+
-    '<input id="regPhotoFile" type="file" accept="image/*" class="hidden" onchange="onRegPhotoChosen(this)">'+
+    '<input id="regPhotoFile" type="file" accept="image/*,.heic,.heif" class="hidden" onchange="onRegPhotoChosen(this)">'+
     '<button type="button" class="avatarEditHint" onclick="document.getElementById(\'regPhotoFile\').click()">'+icon("camera")+t("photo")+" • "+t("addPhoto")+"</button>"+(state.regPhoto?'<button type="button" class="avatarEditHint" onclick="state.regPhoto=null;render()">'+L("ছবি সরাও","Remove photo")+"</button>":"")+"</div>"+
     '<label>'+t("fullName")+' *</label><input id="regName" autocomplete="name" value="'+esc(d.regName||"")+'" placeholder="'+L("তোমার পুরো নাম","Your full name")+'">'+
     '<label>'+t("gender")+'</label><div class="choiceRow">'+
@@ -3869,26 +3856,71 @@ function avatarHtml(cls){
  if(cls==="avatar")return '<div class="avatarFallback" role="button" tabindex="0" aria-label="'+esc(L("ছবি বদলাও","Change photo"))+'" onclick="document.getElementById(\'photoFile\').click()">'+esc(initial)+"</div>";
  return '<div class="'+cls+'" style="display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--green)">'+esc(initial)+"</div>";
 }
+function ehReadPhotoFile(file,cb){
+ if(!file)return;
+ var type=String(file.type||"").toLowerCase(),name=String(file.name||"").toLowerCase();
+ var isImg=/^image\//.test(type)||/\.(jpe?g|png|webp|gif|heic|heif|bmp|avif)$/.test(name);
+ if(!isImg||file.size>25*1024*1024){showMsg(L("ছবি ফাইল দাও (সর্বোচ্চ ২৫ MB)।","Choose an image file (max 25 MB)."));return;}
+ function fail(){showMsg(L("ছবিটা পড়া যায়নি — JPG/PNG ছবি দিয়ে আবার চেষ্টা করো।","Could not read that photo — try a JPG/PNG image."));}
+ function draw(src,w,h){
+  try{
+   var size=512,canvas=document.createElement("canvas");canvas.width=size;canvas.height=size;
+   var ctx=canvas.getContext("2d");ctx.fillStyle="#ffffff";ctx.fillRect(0,0,size,size);
+   var side=Math.min(w,h),sx=(w-side)/2,sy=(h-side)*0.18; /* face is usually upper: crop top-biased, no empty gap above head */
+   ctx.drawImage(src,sx,sy,side,side,0,0,size,size);
+   cb(canvas.toDataURL("image/jpeg",0.85));
+  }catch(e){fail();}
+ }
+ if(window.createImageBitmap){
+  createImageBitmap(file).then(function(bmp){draw(bmp,bmp.width,bmp.height);if(bmp.close)bmp.close();})
+  .catch(function(){fallback();});
+ }else fallback();
+ function fallback(){
+  var url=null;try{url=URL.createObjectURL(file);}catch(e){}
+  var img=new Image();
+  img.onload=function(){draw(img,img.naturalWidth||img.width,img.naturalHeight||img.height);if(url)URL.revokeObjectURL(url);};
+  img.onerror=function(){if(url)URL.revokeObjectURL(url);fail();};
+  if(url)img.src=url;
+  else{var r=new FileReader();r.onload=function(){img.src=r.result;};r.onerror=fail;r.readAsDataURL(file);}
+ }
+}
+function ehPendingPhotoKey(){return "ehPendingPhoto_"+curUid();}
+function ehSaveProfilePhoto(photo){
+ var sess=getSess();if(!sess||!sess.user)return Promise.reject(new Error("no session"));
+ var pf=state.profile||{};
+ var data={display_name:pf.display_name||profileName()||"",gender:pf.gender||null,religion:pf.religion||null,
+  mobile:pf.mobile||pf.phone||"",country:pf.country||"",address:pf.address||"",photo_data:photo};
+ return saveProfileData(data).then(function(rows){
+  return api("/rest/v1/profiles?select=photo_data&user_id=eq."+encodeURIComponent(sess.user.id)).then(function(chk){
+   if(!chk||!chk[0]||chk[0].photo_data!==photo)throw new Error("photo not saved");
+   return rows;
+  });
+ }).then(function(rows){
+  state.profile=Object.assign({},pf,(rows&&rows[0])||data);state.profilePhoto=null;
+  try{localStorage.removeItem(ehPendingPhotoKey());}catch(e){}
+ });
+}
+function ehRestorePendingPhoto(){
+ try{
+  var raw=localStorage.getItem(ehPendingPhotoKey());if(!raw)return;
+  var d=JSON.parse(raw);if(!d||!d.photo)return;
+  state.profilePhoto=d.photo;
+  ehSaveProfilePhoto(d.photo).then(function(){render();}).catch(function(){});
+ }catch(e){}
+}
 function onPhotoChosen(input){
  var file=input.files&&input.files[0];try{input.value="";}catch(e){}if(!file)return;
- if(!/^image\//.test(file.type||"")||file.size>15*1024*1024){showMsg(L("ছবি ফাইল দাও (সর্বোচ্চ ১৫ MB)।","Choose an image file (max 15 MB)."));return;}
- var reader=new FileReader();
- reader.onload=function(){
-  var img=new Image();
-  img.onload=function(){
-   var size=256,canvas=document.createElement("canvas");
-   var scale=Math.min(1,size/Math.max(img.width,img.height));
-   canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);
-   canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
-   state.profilePhoto=canvas.toDataURL("image/jpeg",0.8);
-   var el=document.getElementById("avatarPreview");
-   if(el)el.innerHTML=avatarHtml("avatar");
-  };
-  img.onerror=function(){showMsg(L("ছবিটা পড়া যায়নি — অন্য ছবি দাও।","Could not read that photo — choose another."));};
-  img.src=reader.result;
- };
- reader.onerror=function(){showMsg(L("ছবিটা পড়া যায়নি — অন্য ছবি দাও।","Could not read that photo — choose another."));};
- reader.readAsDataURL(file);
+ ehReadPhotoFile(file,function(photo){
+  state.profilePhoto=photo;
+  try{localStorage.setItem(ehPendingPhotoKey(),JSON.stringify({photo:photo,ts:Date.now()}));}catch(e){}
+  render();
+  showMsg(L("ছবি সেভ হচ্ছে…","Saving photo…"),"ok");
+  ehSaveProfilePhoto(photo).then(function(){
+   render();showMsg(L("ছবি যোগ হয়েছে 🩵","Photo added 🩵"),"ok");
+  }).catch(function(){
+   render();showMsg(L("ছবি এই ফোনে সেভ হয়েছে, নেট এলে নিজে সার্ভারে যাবে।","Photo saved on this phone; it will sync when online."),"ok");
+  });
+ });
 }
 var SALARY_RANGES=[[1,5],[5,10],[10,15],[15,20],[20,25],[25,31]];
 function bnDigits(n){return lang==="bn"?String(n).replace(/[0-9]/g,function(c){return "০১২৩৪৫৬৭৮৯"[+c];}):String(n);}
@@ -6399,9 +6431,10 @@ function viewProfile(){
     '<button type="button" class="psLogout" onclick="doLogout()">'+t("logout")+icon("logout")+"</button></div></div>";
  h+='<h1 class="psTitle">'+L("প্রোফাইল ও সেটিংস","Profile & Settings")+"</h1>";
  h+='<div class="psUser"><div class="headAvatarWrap'+(ehHasBadge("owner")?" ehGoldRing":"")+(ehFrameKey()?" ehHasFrame":"")+'" id="avatarPreview" role="button" tabindex="0" aria-label="'+esc(L("ছবি বদলাও","Change photo"))+'" onclick="document.getElementById(\'photoFile\').click()">'+headAvatar+ehAvatarFrameHtml()+ehPhotoBadgeHtml()+ehVEmblemHtml()+"</div>"+
-    '<input id="photoFile" type="file" accept="image/*" class="hidden" onchange="onPhotoChosen(this)">'+
+    '<input id="photoFile" type="file" accept="image/*,.heic,.heif" class="hidden" onchange="onPhotoChosen(this)">'+
     '<div class="psUserInfo"><b><span>'+esc(profileName()||t("app"))+"</span>"+ehNameBadgesHtml()+"</b><small>"+esc(email)+"</small></div>"+
     '<button type="button" class="psCopy" aria-label="'+esc(L("ইমেইল কপি করো","Copy email"))+'" onclick="psCopyEmail()">'+icon("copy")+"</button></div>";
+ h+='<button type="button" class="avatarEditHint" style="margin:2px 2px 8px" onclick="document.getElementById(\'photoFile\').click()">'+icon("camera")+L(photo?"ছবি বদলাও":"ছবি যোগ করো",photo?"Change photo":"Add photo")+"</button>";
  h+=ehProfileBigBadgesHtml();
  if(state.profileMissing)h+='<div class="msg err" style="display:block">'+t("profileSetup")+"</div>";
  var pfChecks=[[!!profileName(),L("নাম","Name")],[!!photo,L("ছবি","Photo")],[!!email,L("ইমেইল","Email")],
